@@ -13,6 +13,10 @@ export type SessionCompany = {
   currency: string
   locale: string
   taxRegime: string | null
+  legalName: string | null
+  address: string | null
+  phone: string | null
+  taxId: string | null
   enabledModules: string[]
 }
 
@@ -55,7 +59,7 @@ async function loadSessionContext(tokenHash: string): Promise<SessionContext | n
             select: {
               company: {
                 select: {
-                  id: true, name: true, logoUrl: true, currency: true, locale: true, taxRegime: true,
+                  id: true, name: true, logoUrl: true, currency: true, locale: true, taxRegime: true, legalName: true, address: true, phone: true, taxId: true,
                   workspace: { select: { ownerId: true } },
                   modules: { where: { enabled: true }, select: { moduleId: true } },
                 },
@@ -86,6 +90,10 @@ async function loadSessionContext(tokenHash: string): Promise<SessionContext | n
           currency: membership.company.currency || 'XOF',
           locale: membership.company.locale || 'fr',
           taxRegime: membership.company.taxRegime,
+          legalName: membership.company.legalName,
+          address: membership.company.address,
+          phone: membership.company.phone,
+          taxId: membership.company.taxId,
           enabledModules: membership.company.modules.map((module) => module.moduleId),
         }
       : null,

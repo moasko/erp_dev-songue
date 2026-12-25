@@ -1,17 +1,16 @@
 'use client'
 
-import { Pencil, Printer, ReceiptText, RotateCcw, Search } from 'lucide-react'
+import { Pencil, ReceiptText, RotateCcw, Search } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import * as React from 'react'
 import { DateRangeFilter, matchesDatePreset, todayInputValue, type DatePreset } from '~/components/DateRangeFilter'
-import { TicketPaper, paymentLabels, type TicketData } from '~/components/Ticket'
+import { PrintReceipt, TicketPaper, paymentLabels, type TicketData } from '~/components/Ticket'
 import { Badge, EmptyState, Field, FormActions, Modal, PageHeader, StatCard, buttonClass, inputClass, useAction } from '~/components/ui'
 import { useMoney } from '~/context/CompanyContext'
 import { refundPosTicket, updatePosTicket } from '~/server/actions/pos'
 import type { getPosData } from '~/server/queries/pos'
 import { unwrap } from '~/utils/action'
 import { useUrlIntent } from '~/utils/hooks'
-import { printArea } from '~/utils/print'
 
 type Data = Awaited<ReturnType<typeof getPosData>>
 type Ticket = Data['tickets'][number]
@@ -19,7 +18,7 @@ type Method = 'cash' | 'mobile' | 'card'
 
 const toPaper = (ticket: Ticket): TicketData => ({
   reference: ticket.reference, date: ticket.date, customer: ticket.description, cashier: ticket.cashier.name, paymentMethod: ticket.paymentMethod, refunded: ticket.status === 'Refunded',
-  subtotal: ticket.subtotalCents, discount: ticket.discountCents, total: ticket.amount, cashReceived: ticket.cashReceived,
+  subtotal: ticket.subtotalCents, discount: ticket.discountCents, tax: ticket.taxCents, total: ticket.amount, cashReceived: ticket.cashReceived,
   lines: ticket.lines.map((line) => ({ name: line.name, sku: line.sku, quantity: line.quantity, unitPrice: line.unitPrice, total: line.totalCents })),
 })
 
@@ -79,8 +78,8 @@ export function TicketHistoryView({ data }: { data: Data }) {
             <>
               <TicketPaper ticket={toPaper(selected)} />
               {selected.refundReason ? <p className="mt-3 text-sm text-slate-500">Motif du remboursement : {selected.refundReason}</p> : null}
-              <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" onClick={() => printArea('.ticket-print-area')} className={`${buttonClass.secondary} flex-1`}><Printer className="size-4" />Imprimer</button>
+              <div className="mt-4"><PrintReceipt /></div>
+              <div className="mt-2 flex flex-wrap gap-2">
                 {data.canManage && selected.status === 'Completed' ? <>
                   <button type="button" onClick={() => setMode('edit')} className={`${buttonClass.secondary} flex-1`}><Pencil className="size-4" />Corriger</button>
                   <button type="button" onClick={() => setMode('refund')} className={`${buttonClass.secondary} flex-1`}><RotateCcw className="size-4" />Rembourser</button>

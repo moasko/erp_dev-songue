@@ -1,16 +1,15 @@
 'use client'
 
-import { ArrowLeft, CreditCard, ImageIcon, LockKeyhole, Minus, Plus, Printer, Search, ShoppingCart, Smartphone, Trash2, UserPlus, Wallet, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, CreditCard, ImageIcon, LockKeyhole, Minus, Plus, Search, ShoppingCart, Smartphone, Trash2, UserPlus, Wallet, type LucideIcon } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import * as React from 'react'
-import { TicketPaper, type TicketData } from '~/components/Ticket'
+import { PrintReceipt, TicketPaper, type TicketData } from '~/components/Ticket'
 import { EmptyState, Field, FormActions, Modal, MoneyInput, buttonClass, inputClass, useAction, useFeedback } from '~/components/ui'
 import { useCan, useMoney } from '~/context/CompanyContext'
 import { createCustomer } from '~/server/actions/crm'
 import { closePosSession, createPosSale, openPosSession } from '~/server/actions/pos'
 import type { getPosData } from '~/server/queries/pos'
 import { unwrap } from '~/utils/action'
-import { printArea } from '~/utils/print'
 
 type Data = Awaited<ReturnType<typeof getPosData>>
 type Item = Data['items'][number]
@@ -210,8 +209,8 @@ export function RegisterView({ data }: { data: Data }) {
         <Modal title="Vente encaissée" size="sm" onClose={() => setTicket(null)}>
           {ticket.cashReceived !== null && ticket.cashReceived > ticket.total ? <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-center text-lg font-semibold text-emerald-700">À rendre : {formatMoney(ticket.cashReceived - ticket.total)}</p> : null}
           <TicketPaper ticket={ticket} />
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => printArea('.ticket-print-area')} className={buttonClass.secondary}><Printer className="size-4" />Imprimer</button>
+          <div className="mt-4 grid gap-2">
+            <PrintReceipt />
             <button type="button" autoFocus onClick={() => setTicket(null)} className={buttonClass.primary}>Nouvelle vente</button>
           </div>
         </Modal>

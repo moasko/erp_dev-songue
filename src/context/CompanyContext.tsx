@@ -4,7 +4,7 @@ import * as React from 'react'
 import { currencySymbol, formatMoney, formatSignedMoney } from '~/utils/currency'
 import { chargesVat, vatRate } from '~/utils/tax'
 
-export type AppCompany = { name: string; logoUrl: string | null; currency: string; locale: string; taxRegime: string | null }
+export type AppCompany = { name: string; logoUrl: string | null; currency: string; locale: string; taxRegime: string | null; legalName: string | null; address: string | null; phone: string | null; taxId: string | null }
 export type AppUser = { name: string; email: string; isOwner: boolean }
 
 type AppContextValue = { activeCompany: AppCompany; user: AppUser; allowed: string[] }

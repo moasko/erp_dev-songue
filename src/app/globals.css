@@ -129,13 +129,26 @@
 
 .print-root { display: none; }
 
+/* Reçu de caisse. Largeurs imprimables : 72 mm sur un rouleau de 80, 48 mm sur
+   un rouleau de 58. Tout en noir : une imprimante thermique rend mal les gris.
+   Mesuré hors écran avant l'impression, d'où les règles hors de @media print. */
+.print-receipt { display: block; position: absolute; left: -9999px; top: 0; }
+.print-receipt .ticket-print-area { border: 0; border-radius: 0; padding: 3mm 0; margin: 0 auto; }
+.print-receipt .ticket-print-area, .print-receipt .ticket-print-area * { color: #000 !important; border-color: #000 !important; }
+.print-receipt img { filter: grayscale(1) contrast(1.4); }
+.print-receipt-80 { width: 80mm; }
+.print-receipt-80 .ticket-print-area { width: 72mm; }
+.print-receipt-58 { width: 58mm; }
+.print-receipt-58 .ticket-print-area { width: 48mm; font-size: 12px; }
+.print-receipt-58 .text-base { font-size: 14px; }
+.print-receipt-58 .text-xs { font-size: 11px; }
+
 @media print {
   @page { margin: 10mm; }
   .no-print { display: none !important; }
   html.printing body { background: #fff; }
   html.printing body > *:not(.print-root) { display: none !important; }
-  html.printing .print-root { display: block; print-color-adjust: exact; }
+  html.printing .print-root { display: block; position: static; print-color-adjust: exact; }
   .print-root > * { border: 0 !important; }
-  .print-root .ticket-print-area { width: 72mm; padding: 0; }
   .print-root tr { break-inside: avoid; }
 }

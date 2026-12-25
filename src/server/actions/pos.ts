@@ -2,6 +2,7 @@
 
 import { z } from 'zod'
 import { requireAccess } from '../access'
+import { chargesVat, vatIncluded } from '~/utils/tax'
 import { action } from '../action'
 import { prisma } from '../db'
 import { UserError } from '../errors'
@@ -51,6 +52,7 @@ export const createPosSale = action(
     const cashReceived = data.paymentMethod === 'cash' && data.cashReceived !== undefined ? Math.round(data.cashReceived) : null
     if (cashReceived !== null && cashReceived < total) throw new UserError('Le montant reçu est inférieur au total.')
 
+    const tax = chargesVat(company.taxRegime) ? vatIncluded(total) : 0
     const account = await posAccount(company, data.paymentMethod)
     const warehouse = lines.some((line) => line.item.stock !== null) ? await ensureWarehouse(company.id) : null
 
@@ -75,7 +77,7 @@ export const createPosSale = action(
         data: {
           companyId: company.id, sessionId: session.id, cashierId: user.id, customerId: data.customerId || null,
           transactionId: transaction.id, reference, paymentMethod: data.paymentMethod,
-          subtotalCents: subtotal, discountCents: discount, totalCents: total, cashReceived,
+          subtotalCents: subtotal, discountCents: discount, taxCents: tax, totalCents: total, cashReceived,
           lines: { create: lines.map((line) => ({ itemId: line.item.id, sku: line.item.sku, name: line.item.name, quantity: line.quantity, unitPrice: line.item.price, totalCents: line.total })) },
         },
         include: { lines: true, customer: true },
@@ -88,7 +90,7 @@ export const createPosSale = action(
       reference: ticket.reference,
       customer: ticket.customer?.name ?? 'Client comptoir',
       cashier: user.name,
-      subtotal, discount, total, cashReceived,
+      subtotal, discount, tax, total, cashReceived,
       change: cashReceived === null ? 0 : cashReceived - total,
       items: ticket.lines.reduce((sum, line) => sum + line.quantity, 0),
       paymentMethod: data.paymentMethod,
@@ -218,7 +220,7 @@ export const updatePosTicket = action(
       await tx.transaction.update({ where: { id: transaction.id }, data: { accountId: account.id, amount: total } })
       const result = await tx.posTicket.update({
         where: { id: ticket.id },
-        data: { customerId: data.customerId || null, subtotalCents: subtotal, discountCents: discount, totalCents: total, ...(changesMoney ? { cashReceived: null } : {}) },
+        data: { customerId: data.customerId || null, subtotalCents: subtotal, discountCents: discount, totalCents: total, taxCents: ticket.taxCents ? vatIncluded(total) : 0, ...(changesMoney ? { cashReceived: null } : {}) },
         include: ticketInclude,
       })
       await audit(tx, access, 'pos.ticket_corrected', 'PosTicket', ticket.id, { reference: ticket.reference, previousTotal: ticket.totalCents, total, paymentMethod: data.paymentMethod })

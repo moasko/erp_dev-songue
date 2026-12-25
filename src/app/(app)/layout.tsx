@@ -15,7 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!(await getSessionContext())?.company) redirect((await isInstalled()) ? '/login' : '/setup')
   const { user, company, can } = await requireAccess()
   return (
-    <CompanyProvider company={{ name: company.name, logoUrl: company.logoUrl, currency: company.currency, locale: company.locale, taxRegime: company.taxRegime }} user={{ name: user.name, email: user.email, isOwner: user.isOwner }} allowed={[...known.filter(can), ...company.enabledModules.map((key) => `module:${key}`)]}>
+    <CompanyProvider company={{ name: company.name, logoUrl: company.logoUrl, currency: company.currency, locale: company.locale, taxRegime: company.taxRegime, legalName: company.legalName, address: company.address, phone: company.phone, taxId: company.taxId }} user={{ name: user.name, email: user.email, isOwner: user.isOwner }} allowed={[...known.filter(can), ...company.enabledModules.map((key) => `module:${key}`)]}>
       <FeedbackProvider><AppShell>{children}</AppShell></FeedbackProvider>
     </CompanyProvider>
   )
