@@ -27,12 +27,12 @@ async function otherSessions(userId: string) {
 // Une session volée ne doit pas permettre de deviner le mot de passe ou un code.
 async function guarded(userId: string, check: () => boolean | Promise<boolean>, message: string) {
   const key = `account:${userId}`
-  if (isBlocked(key).blocked) throw new UserError('Trop de tentatives. Réessaie dans quelques minutes.')
+  if ((await isBlocked(key)).blocked) throw new UserError('Trop de tentatives. Réessaie dans quelques minutes.')
   if (!(await check())) {
-    recordFailure(key)
+    await recordFailure(key)
     throw new UserError(message)
   }
-  recordSuccess(key)
+  await recordSuccess(key)
 }
 
 export const updateMyName = action(z.object({ name: requiredText }), async (data) => {

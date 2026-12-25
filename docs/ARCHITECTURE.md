@@ -30,7 +30,7 @@ Une page lit ses données dans `queries` et les passe à une vue. La vue appelle
 
 ## Connexion
 
-Les mots de passe sont hachés avec scrypt. Les jetons de session, d'invitation et de réinitialisation ne sont stockés que hachés. Le cookie est `httpOnly`, et `secure` en production sauf si `APP_BASE_URL` commence par `http://`. La limite de tentatives et le cache de session vivent en mémoire : l'application doit tourner en une seule instance.
+Les mots de passe sont hachés avec scrypt. Les jetons de session, d'invitation et de réinitialisation ne sont stockés que hachés. Le cookie est `httpOnly`, et `secure` en production sauf si `APP_BASE_URL` commence par `http://`. Les échecs de connexion sont comptés en base (`LoginAttempt`). Le cache de session vit en mémoire de chaque copie de l'application : un accès retiré peut survivre 5 secondes sur Vercel, 30 secondes ailleurs si plusieurs copies tournent.
 
 ## Dates
 

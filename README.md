@@ -25,7 +25,29 @@ Le menu se limite à l'essentiel. Prospects et opportunités, présences et cong
 
 Choisis le régime (TEE, RME, RSI, RNI) dans Paramètres > Entreprise. Seuls RSI et RNI facturent la TVA. Rapports > Fiscal Côte d'Ivoire prépare les chiffres d'une période : chiffre d'affaires, TVA, encaissements, dépenses, résultat et seuils. Les seuils et le taux sont dans `src/utils/tax.ts`, à revoir à chaque annexe fiscale. L'application n'émet pas de facture normalisée (FNE) ni de reçu normalisé (RNE).
 
-## Mettre en production
+## Mettre en ligne sur Vercel
+
+`vercel.json` règle le format de build. Dans Vercel, ouvre Settings > Environment Variables et renseigne, pour **Production** seulement :
+
+| Variable | Valeur |
+| --- | --- |
+| `DATABASE_URL` | Adresse PostgreSQL, de préférence avec pooler |
+| `APP_BASE_URL` | Adresse du site en `https://`, sans / final |
+| `COMPANY_SLUG` | Seulement si l'ancienne base contient plusieurs entreprises |
+| `RESEND_API_KEY`, `MAIL_FROM` | Pour envoyer les e-mails |
+| `R2_*` | Pour envoyer des images, voir [docs/R2.md](docs/R2.md) |
+
+Vercel ne lance **pas** les migrations, pour ne jamais modifier la base sans sauvegarde. À chaque version qui en ajoute, avant de déployer :
+
+1. Sauvegarde la base (`pg_dump`, ou l'outil de ton hébergeur de base).
+2. Depuis ton PC, avec l'adresse directe (sans pooler) dans `DIRECT_DATABASE_URL`, lance `npm run db:deploy`.
+3. Déploie.
+
+Base neuve : lance ensuite `npm run account:create` avec `DATABASE_URL`, **avant** d'ouvrir le site. Sinon, la première personne qui ouvre `/setup` devient propriétaire.
+
+Ne donne jamais l'adresse de la base de production aux déploiements « Preview ».
+
+## Mettre en production sur ton serveur (Docker)
 
 1. Dans `.env`, renseigne `POSTGRES_PASSWORD`, `APP_BASE_URL` (en `https://`) et `TZ`.
 2. Crée le compte propriétaire **avant** d'ouvrir le site. Tant qu'il n'existe pas, la première personne qui ouvre `/setup` devient propriétaire.

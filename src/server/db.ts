@@ -8,11 +8,12 @@ const globalForPrisma = globalThis as unknown as {
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  max: Number(process.env.DATABASE_POOL_MAX ?? '10'),
+  max: Number(process.env.DATABASE_POOL_MAX ?? (process.env.VERCEL ? '3' : '10')),
   connectionTimeoutMillis: 10_000,
   // Par defaut pg ferme une connexion inactive apres 10 s : la navigation
   // suivante rouvrait une connexion (TLS + auth, ~0,5 s vers une base distante).
-  idleTimeoutMillis: 5 * 60_000,
+  // Sur Vercel, une copie en pause ne doit pas garder de connexion ouverte.
+  idleTimeoutMillis: process.env.VERCEL ? 5_000 : 5 * 60_000,
   keepAlive: true,
 })
 const adapter = new PrismaPg(pool)
