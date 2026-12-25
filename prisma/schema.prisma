@@ -1,5 +1,5 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
   // Les `include` sont resolus en une seule requete SQL (jointures) au lieu
   // d'une requete par niveau de relation : decisif quand la base est distante.
   previewFeatures = ["relationJoins"]
@@ -121,6 +121,8 @@ model Company {
   email            String?
   taxId            String?
   website          String?
+  // Régime d'imposition ivoirien : TEE, RME, RSI ou RNI.
+  taxRegime        String?
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
   workspace        Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -150,6 +152,9 @@ model Company {
   posSessions      PosSession[]
   posTickets       PosTicket[]
   sequences        DocumentSequence[]
+  leaveRequests    LeaveRequest[]
+  payrollPayments  PayrollPayment[]
+  attendances      Attendance[]
 
   @@index([workspaceId])
 }
@@ -348,7 +353,7 @@ model AuditLog {
 // --- DOMAIN DATA MODELS ---
 
 model CatalogItem {
-  id             String      @id @default(cuid())
+  id             String                @id @default(cuid())
   companyId      String
   type           String // 'Product' | 'Service'
   sku            String
@@ -356,20 +361,21 @@ model CatalogItem {
   description    String?
   supplier       String?
   price          Int
-  wholesalePrice Int         @default(0)
-  cost           Int         @default(0)
+  wholesalePrice Int                   @default(0)
+  cost           Int                   @default(0)
   stock          Int?
   minStockLevel  Int?
   imageUrl       String?
   categoryId     String?
-  status         String      @default("Active") // 'Active' | 'Draft' | 'Archived'
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
-  company        Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  category       Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  status         String                @default("Active") // 'Active' | 'Draft' | 'Archived'
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  company        Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  category       Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   quoteLines     QuoteLine[]
   invoiceLines   SalesInvoiceLine[]
   posTicketLines PosTicketLine[]
+  purchaseLines  PurchaseInvoiceLine[]
 
   @@unique([companyId, sku])
   @@index([companyId, type])
@@ -394,26 +400,26 @@ model QuoteSettings {
 }
 
 model Quote {
-  id            String      @id @default(cuid())
+  id            String         @id @default(cuid())
   companyId     String
   customerId    String?
   reference     String
   title         String
-  status        String      @default("Draft")
-  issueDate     DateTime    @default(now())
+  status        String         @default("Draft")
+  issueDate     DateTime       @default(now())
   validUntil    DateTime
-  currency      String      @default("FCFA")
-  subtotalCents Int         @default(0)
-  discountRate  Int         @default(0)
-  taxRate       Int         @default(0)
-  totalCents    Int         @default(0)
+  currency      String         @default("FCFA")
+  subtotalCents Int            @default(0)
+  discountRate  Float          @default(0)
+  taxRate       Float          @default(0)
+  totalCents    Int            @default(0)
   notes         String?
   terms         String?
-  createdAt     DateTime    @default(now())
-  updatedAt     DateTime    @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
   acceptedAt    DateTime?
-  company       Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer      Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer      Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
   lines         QuoteLine[]
   invoices      SalesInvoice[]
 
@@ -464,59 +470,66 @@ model BankAccount {
   company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   transactions  Transaction[]
   payments      Payment[]
+  // Compte alimenté par la caisse : cash, mobile ou card.
+  posKey        String?
 
+  @@unique([companyId, posKey])
   @@index([companyId])
 }
 
 model Transaction {
-  id          String      @id @default(cuid())
+  id          String          @id @default(cuid())
   companyId   String
   accountId   String
-  date        DateTime    @default(now())
+  date        DateTime        @default(now())
   description String
   amount      Int
   type        String // 'Income' | 'Expense' | 'Transfer'
   category    String
   reference   String?
-  status      String      @default("Completed") // 'Completed' | 'Pending' | 'Failed'
-  createdAt   DateTime    @default(now())
-  updatedAt   DateTime    @updatedAt
-  company     Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  account     BankAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  status      String          @default("Completed") // 'Completed' | 'Pending' | 'Failed'
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  account     BankAccount     @relation(fields: [accountId], references: [id], onDelete: Cascade)
   payments    Payment[]
-  posTicket   PosTicket?
+  posTicket   PosTicket?      @relation("TicketSale")
+  posRefund   PosTicket?      @relation("TicketRefund")
+  payroll     PayrollPayment?
 
   @@index([companyId, date])
   @@index([accountId])
 }
 
 model SalesInvoice {
-  id            String    @id @default(cuid())
+  id            String             @id @default(cuid())
   companyId     String
   customerId    String?
   number        String
-  issueDate     DateTime  @default(now())
+  issueDate     DateTime           @default(now())
   dueDate       DateTime?
-  status        String    @default("Draft") // 'Draft' | 'Sent' | 'PartiallyPaid' | 'Paid' | 'Overdue' | 'Cancelled'
-  subtotalCents Int       @default(0)
-  discountRate  Int       @default(0)
-  discountCents Int       @default(0)
-  taxRate       Int       @default(0)
-  taxCents      Int       @default(0)
-  totalCents    Int       @default(0)
-  paidCents     Int       @default(0)
-  currency      String    @default("FCFA")
+  status        String             @default("Draft") // 'Draft' | 'Sent' | 'PartiallyPaid' | 'Paid' | 'Overdue' | 'Cancelled'
+  subtotalCents Int                @default(0)
+  discountRate  Float              @default(0)
+  discountCents Int                @default(0)
+  taxRate       Float              @default(0)
+  taxCents      Int                @default(0)
+  totalCents    Int                @default(0)
+  paidCents     Int                @default(0)
+  currency      String             @default("FCFA")
   notes         String?
   // Devis d'origine quand la facture a ete creee depuis un devis.
   quoteId       String?
   // Date d'emission effective : un brouillon n'a pas encore de numero definitif.
   issuedAt      DateTime?
   cancelledAt   DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  quote         Quote?    @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  // Renseigné quand l'émission a sorti les articles du stock.
+  stockedAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  company       Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  customer      Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  quote         Quote?             @relation(fields: [quoteId], references: [id], onDelete: SetNull)
   payments      Payment[]
   lines         SalesInvoiceLine[]
 
@@ -543,24 +556,27 @@ model SalesInvoiceLine {
 }
 
 model PurchaseInvoice {
-  id         String    @id @default(cuid())
+  id         String                @id @default(cuid())
   companyId  String
   vendorId   String?
   vendorName String
   reference  String
-  issueDate  DateTime  @default(now())
+  issueDate  DateTime              @default(now())
   dueDate    DateTime?
-  status     String    @default("Paid") // 'Draft' | 'Pending' | 'PartiallyPaid' | 'Paid' | 'Overdue' | 'Cancelled'
+  status     String                @default("Paid") // 'Draft' | 'Pending' | 'PartiallyPaid' | 'Paid' | 'Overdue' | 'Cancelled'
   category   String
   totalCents Int
-  paidCents  Int       @default(0)
-  currency   String    @default("FCFA")
+  // TVA récupérable comprise dans le total.
+  taxCents   Int                   @default(0)
+  paidCents  Int                   @default(0)
+  currency   String                @default("FCFA")
   notes      String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
-  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  vendor     Vendor?   @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
+  company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  vendor     Vendor?               @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   payments   Payment[]
+  lines      PurchaseInvoiceLine[]
 
   @@unique([companyId, reference])
   @@index([companyId, status])
@@ -593,21 +609,24 @@ model Payment {
 }
 
 model Employee {
-  id         String   @id @default(cuid())
-  companyId  String
-  firstName  String
-  lastName   String
-  email      String?
-  phone      String?
-  department String
-  position   String
-  status     String   @default("Active") // 'Active' | 'OnLeave' | 'Terminated' | 'Onboarding'
-  hireDate   DateTime
-  salary     Int
-  type       String   @default("Full-time") // 'Full-time' | 'Part-time' | 'Contract'
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  id              String           @id @default(cuid())
+  companyId       String
+  firstName       String
+  lastName        String
+  email           String?
+  phone           String?
+  department      String
+  position        String
+  status          String           @default("Active") // 'Active' | 'OnLeave' | 'Terminated' | 'Onboarding'
+  hireDate        DateTime
+  salary          Int
+  type            String           @default("Full-time") // 'Full-time' | 'Part-time' | 'Contract'
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  leaveRequests   LeaveRequest[]
+  payrollPayments PayrollPayment[]
+  attendances     Attendance[]
 
   @@index([companyId, status])
 }
@@ -728,27 +747,27 @@ model Place {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@unique([source, externalId])
   @@index([name])
   @@index([category])
   @@index([commune])
   @@index([city])
   @@index([countryCode])
   @@index([latitude, longitude])
-  @@unique([source, externalId])
 }
 
 model PlaceSearchCache {
-  id         String   @id @default(cuid())
-  queryKey   String   @unique
-  query      String
-  countryCode String  @default("ci")
-  latitude   Float?
-  longitude  Float?
-  results    String
-  expiresAt  DateTime
-  lastUsedAt DateTime @default(now())
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id          String   @id @default(cuid())
+  queryKey    String   @unique
+  query       String
+  countryCode String   @default("ci")
+  latitude    Float?
+  longitude   Float?
+  results     String
+  expiresAt   DateTime
+  lastUsedAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@index([query])
   @@index([expiresAt])
@@ -769,20 +788,21 @@ model PosRegister {
 }
 
 model PosSession {
-  id             String       @id @default(cuid())
-  companyId      String
-  registerId     String
-  cashierId      String
-  status         String       @default("Open")
-  openingBalance Int          @default(0)
-  closingBalance Int?
+  id              String      @id @default(cuid())
+  companyId       String
+  registerId      String
+  cashierId       String
+  status          String      @default("Open")
+  openingBalance  Int         @default(0)
+  closingBalance  Int?
   expectedBalance Int?
-  openedAt       DateTime     @default(now())
-  closedAt       DateTime?
-  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  register       PosRegister  @relation(fields: [registerId], references: [id], onDelete: Restrict)
-  cashier        User         @relation(fields: [cashierId], references: [id], onDelete: Restrict)
-  tickets        PosTicket[]
+  openedAt        DateTime    @default(now())
+  closedAt        DateTime?
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  register        PosRegister @relation(fields: [registerId], references: [id], onDelete: Restrict)
+  cashier         User        @relation(fields: [cashierId], references: [id], onDelete: Restrict)
+  tickets         PosTicket[] @relation("TicketSession")
+  refunds         PosTicket[] @relation("RefundSession")
 
   @@index([companyId, status])
   @@index([registerId, openedAt])
@@ -790,45 +810,54 @@ model PosSession {
 }
 
 model PosTicket {
-  id            String          @id @default(cuid())
-  companyId     String
-  sessionId     String
-  cashierId     String
-  customerId    String?
-  transactionId String?         @unique
-  reference     String
-  status        String          @default("Completed")
-  paymentMethod String
-  subtotalCents Int
-  discountCents Int             @default(0)
-  taxCents      Int             @default(0)
-  totalCents    Int
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  company       Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  session       PosSession      @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  cashier       User            @relation(fields: [cashierId], references: [id], onDelete: Restrict)
-  customer      Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  transaction   Transaction?    @relation(fields: [transactionId], references: [id], onDelete: SetNull)
-  lines         PosTicketLine[]
+  id                  String          @id @default(cuid())
+  companyId           String
+  sessionId           String
+  cashierId           String
+  customerId          String?
+  transactionId       String?         @unique
+  reference           String
+  status              String          @default("Completed")
+  paymentMethod       String
+  subtotalCents       Int
+  discountCents       Int             @default(0)
+  taxCents            Int             @default(0)
+  totalCents          Int
+  cashReceived        Int?
+  // Remboursement complet : ticket conserve, articles remis en stock.
+  refundedAt          DateTime?
+  refundReason        String?
+  refundSessionId     String?
+  refundTransactionId String?         @unique
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  company             Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  session             PosSession      @relation("TicketSession", fields: [sessionId], references: [id], onDelete: Restrict)
+  refundSession       PosSession?     @relation("RefundSession", fields: [refundSessionId], references: [id], onDelete: SetNull)
+  refundTransaction   Transaction?    @relation("TicketRefund", fields: [refundTransactionId], references: [id], onDelete: SetNull)
+  cashier             User            @relation(fields: [cashierId], references: [id], onDelete: Restrict)
+  customer            Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  transaction         Transaction?    @relation("TicketSale", fields: [transactionId], references: [id], onDelete: SetNull)
+  lines               PosTicketLine[]
 
   @@unique([companyId, reference])
   @@index([companyId, createdAt])
   @@index([sessionId])
+  @@index([refundSessionId])
   @@index([customerId])
 }
 
 model PosTicketLine {
-  id          String      @id @default(cuid())
-  ticketId    String
-  itemId      String?
-  sku         String
-  name        String
-  quantity    Int
-  unitPrice   Int
-  totalCents  Int
-  ticket      PosTicket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  item        CatalogItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  id         String       @id @default(cuid())
+  ticketId   String
+  itemId     String?
+  sku        String
+  name       String
+  quantity   Int
+  unitPrice  Int
+  totalCents Int
+  ticket     PosTicket    @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  item       CatalogItem? @relation(fields: [itemId], references: [id], onDelete: SetNull)
 
   @@index([ticketId])
   @@index([itemId])
@@ -844,4 +873,79 @@ model DocumentSequence {
   company    Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@id([companyId, key])
+}
+
+model LeaveRequest {
+  id         String    @id @default(cuid())
+  companyId  String
+  employeeId String
+  type       String // 'Annual' | 'Sick' | 'Maternity' | 'Unpaid' | 'Other'
+  startDate  DateTime  @db.Date
+  endDate    DateTime  @db.Date
+  days       Int
+  reason     String?
+  status     String    @default("Pending") // 'Pending' | 'Approved' | 'Rejected'
+  decidedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([employeeId])
+}
+
+// Un seul salaire par employe et par mois ; chaque versement cree une depense.
+model PayrollPayment {
+  id            String       @id @default(cuid())
+  companyId     String
+  employeeId    String
+  period        String // 'AAAA-MM'
+  baseSalary    Int
+  bonus         Int          @default(0)
+  deduction     Int          @default(0)
+  netAmount     Int
+  transactionId String?      @unique
+  note          String?
+  paidAt        DateTime     @default(now())
+  createdAt     DateTime     @default(now())
+  company       Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee      Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  transaction   Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, period])
+  @@index([companyId, period])
+}
+
+model Attendance {
+  id         String   @id @default(cuid())
+  companyId  String
+  employeeId String
+  date       DateTime @db.Date
+  status     String // 'Present' | 'Late' | 'Absent' | 'Leave'
+  note       String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  company    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@unique([employeeId, date])
+  @@index([companyId, date])
+}
+
+// Articles reçus avec une facture d'achat : ils entrent en stock.
+model PurchaseInvoiceLine {
+  id         String          @id @default(cuid())
+  invoiceId  String
+  itemId     String?
+  name       String
+  quantity   Int
+  unitCost   Int
+  totalCents Int
+  sortOrder  Int             @default(0)
+  invoice    PurchaseInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  item       CatalogItem?    @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([invoiceId])
+  @@index([itemId])
 }

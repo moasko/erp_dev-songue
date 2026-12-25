@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+@source '../';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Les écrans utilisent les gris « slate ». Leurs valeurs viennent de variables,
+   inversées en thème sombre : une seule définition pour toute l'application. */
+@theme inline {
+  --font-sans: var(--font-geist-sans), system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --color-surface: var(--surface);
+  --color-canvas: var(--canvas);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
+  --color-slate-50: var(--s50);
+  --color-slate-100: var(--s100);
+  --color-slate-200: var(--s200);
+  --color-slate-300: var(--s300);
+  --color-slate-400: var(--s400);
+  --color-slate-500: var(--s500);
+  --color-slate-600: var(--s600);
+  --color-slate-700: var(--s700);
+  --color-slate-800: var(--s800);
+  --color-slate-900: var(--s900);
+  --color-slate-950: var(--s950);
+  --color-emerald-50: var(--green-bg);
+  --color-emerald-100: var(--green-bg);
+  --color-emerald-200: var(--green-line);
+  --color-emerald-600: var(--green-ink);
+  --color-emerald-700: var(--green-ink);
+  --color-amber-50: var(--amber-bg);
+  --color-amber-100: var(--amber-bg);
+  --color-amber-200: var(--amber-line);
+  --color-amber-600: var(--amber-ink);
+  --color-amber-700: var(--amber-ink);
+  --color-rose-50: var(--rose-bg);
+  --color-rose-100: var(--rose-bg);
+  --color-rose-200: var(--rose-line);
+  --color-rose-700: var(--rose-ink);
+  --color-sky-50: var(--sky-bg);
+  --color-sky-100: var(--sky-bg);
+  --color-sky-600: var(--sky-ink);
+  --color-sky-700: var(--sky-ink);
+}
+
+:root,
+.quote-print-area,
+.ticket-print-area {
+  color-scheme: light;
+  --canvas: #f7f7f8;
+  --surface: #ffffff;
+  --primary: #d9480f;
+  --primary-hover: #b93a08;
+  --primary-soft: #fff1e8;
+  --primary-ink: #b93a08;
+  --s50: #f6f7f9; --s100: #eef0f3; --s200: #e2e5ea; --s300: #cdd2da; --s400: #697386;
+  --s500: #5b6577; --s600: #454e5e; --s700: #343c4a; --s800: #232935; --s900: #171c26; --s950: #0e121a;
+  --green-bg: #e9f8f0; --green-line: #b5e5cc; --green-ink: #0b7a4b;
+  --amber-bg: #fff6e0; --amber-line: #f5dc9b; --amber-ink: #955b00;
+  --rose-bg: #fdeef0; --rose-line: #f5c4cb; --rose-ink: #b4233a;
+  --sky-bg: #eaf4fd; --sky-ink: #1c66a8;
+  --chart-in: #ea580c; --chart-out: #2a78d6;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #0e1217;
+  --surface: #151a21;
+  --primary: #d9480f;
+  --primary-hover: #ef5a1c;
+  --primary-soft: #35200f;
+  --primary-ink: #ff9f6b;
+  --s50: #1b212a; --s100: #212833; --s200: #2b3441; --s300: #3b4656; --s400: #8b97a9;
+  --s500: #a0abbb; --s600: #b9c2cf; --s700: #cfd6df; --s800: #e1e6ec; --s900: #edf0f4; --s950: #f6f8fa;
+  --green-bg: #10291f; --green-line: #1f4a38; --green-ink: #57d39b;
+  --amber-bg: #2e230d; --amber-line: #55421a; --amber-ink: #f2bd55;
+  --rose-bg: #33171d; --rose-line: #5c2933; --rose-ink: #ff93a3;
+  --sky-bg: #12283b; --sky-ink: #7cbcf2;
+  --chart-in: #e0601c; --chart-out: #3987e5;
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--s200); }
+  body { background: var(--canvas); color: var(--s950); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3 { text-wrap: balance; letter-spacing: -0.01em; }
+  h1 { letter-spacing: -0.02em; }
+  button:not(:disabled), select, summary, label:has(input[type='checkbox']) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  input::placeholder, textarea::placeholder { color: var(--s400); }
+  table { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  /* Chiffres clés : deux par ligne sur téléphone, tous sur une ligne au-delà. */
+  .stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; margin-bottom: 1rem; }
+  .stat-grid > :last-child:nth-child(odd) { grid-column: span 2; }
+  @media (min-width: 640px) {
+    .stat-grid { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+    .stat-grid > :last-child:nth-child(odd) { grid-column: auto; }
+  }
+  .panel { background: var(--surface); border: 1px solid var(--s200); }
+  .list-row { transition: background-color 120ms ease; }
+  .list-row:hover { background-color: var(--s50); }
+  .quote-row-selected { background-color: var(--primary-soft); }
+  .field-label { display: block; margin-bottom: 0.25rem; font-size: 0.75rem; font-weight: 600; color: var(--s500); }
+  .field-input {
+    width: 100%; border: 1px solid var(--s300); border-radius: 0.5rem; background: var(--surface);
+    padding: 0.5rem 0.75rem; font-size: 0.875rem; color: var(--s950); outline: none;
+  }
+  .field-input:focus { border-color: var(--primary); }
+}
+
+/* Mobile : 16px évite le zoom automatique d'iOS, 44px convient au tactile. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 1rem !important; min-height: 2.75rem; }
+}
+
+@keyframes drawer-in { from { transform: translateX(-100%); } }
+.drawer-in { animation: drawer-in 180ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+
+/* Un devis, une facture ou un ticket est toujours une feuille blanche. */
+.quote-print-area, .ticket-print-area { background: #fff; color: #0e121a; }
+
+.print-root { display: none; }
+
+@media print {
+  @page { margin: 10mm; }
+  .no-print { display: none !important; }
+  html.printing body { background: #fff; }
+  html.printing body > *:not(.print-root) { display: none !important; }
+  html.printing .print-root { display: block; print-color-adjust: exact; }
+  .print-root > * { border: 0 !important; }
+  .print-root .ticket-print-area { width: 72mm; padding: 0; }
+  .print-root tr { break-inside: avoid; }
+}

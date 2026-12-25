@@ -1,5 +1,5 @@
 {
-  "name": "DevSongue Business",
+  "name": "DevSongue",
   "short_name": "DevSongue",
   "icons": [
     {
@@ -13,7 +13,7 @@
       "type": "image/png"
     }
   ],
-  "theme_color": "#ffffff",
+  "theme_color": "#d9480f",
   "background_color": "#ffffff",
   "display": "standalone"
 }

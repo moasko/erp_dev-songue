@@ -1,7 +1,10 @@
+'use client'
+
+import { deleteCatalogCategory, updateCatalogCategory } from '~/server/actions/catalog'
+import { unwrap } from '~/utils/action'
 import { Check, Pencil, Tags, Trash2, X } from 'lucide-react'
 import * as React from 'react'
 import { EmptyState, Modal, buttonClass, inputClass, useAction, useFeedback } from '~/components/ui'
-import { deleteCatalogCategory, updateCatalogCategory } from '~/server/operations'
 
 type Category = { id: string; name: string; type: string; color: string }
 
@@ -12,8 +15,7 @@ const colorOptions = [
   { value: 'rose', label: 'Rose', swatch: 'bg-rose-500' },
 ]
 
-export function CategoryManager({ companySlug, categories, itemCounts, onRenamed, onDeleted, onClose }: {
-  companySlug: string
+export function CategoryManager({ categories, itemCounts, onRenamed, onDeleted, onClose }: {
   categories: Category[]
   itemCounts: Record<string, number>
   onRenamed: (category: Category) => void
@@ -31,7 +33,7 @@ export function CategoryManager({ companySlug, categories, itemCounts, onRenamed
   }
 
   async function save(category: Category) {
-    const result = await run(() => updateCatalogCategory({ data: { companySlug, categoryId: category.id, name: draft.name, color: draft.color } }), 'Catégorie modifiée.')
+    const result = await run(() => unwrap(updateCatalogCategory({ categoryId: category.id, name: draft.name, color: draft.color })), 'Catégorie modifiée.')
     if (!result) return
     onRenamed({ ...category, name: result.name, color: result.color })
     setEditingId(null)
@@ -48,7 +50,7 @@ export function CategoryManager({ companySlug, categories, itemCounts, onRenamed
       danger: true,
     })
     if (!ok) return
-    const result = await run(() => deleteCatalogCategory({ data: { companySlug, categoryId: category.id } }), 'Catégorie supprimée.')
+    const result = await run(() => unwrap(deleteCatalogCategory({ categoryId: category.id })), 'Catégorie supprimée.')
     if (result) onDeleted(category.id)
   }
 
@@ -57,7 +59,7 @@ export function CategoryManager({ companySlug, categories, itemCounts, onRenamed
   return (
     <Modal title="Catégories" description="Renomme, change la couleur ou supprime une catégorie." onClose={onClose}>
       {sorted.length ? (
-        <div className="divide-y divide-slate-100 rounded border border-slate-200">
+        <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
           {sorted.map((category) => {
             const editing = editingId === category.id
             const swatch = colorOptions.find((option) => option.value === (editing ? draft.color : category.color))?.swatch ?? 'bg-slate-400'

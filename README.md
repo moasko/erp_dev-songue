@@ -1,73 +1,65 @@
-# DevSongue Business
+# DevSongue
 
-ERP multi-entreprises self-hosted.
+Le logiciel de gestion interne de DevSongue : caisse, devis, factures, clients, stock, achats, finance et équipe. Il sert une seule entreprise. Personne ne peut s'y inscrire : les employés entrent sur invitation, avec un rôle.
 
-ERP multi-entreprises installe sur le VPS du client. Le produit vise les entrepreneurs et PME qui veulent un outil simple a utiliser, mais avec de vraies fonctionnalites metier : ventes, POS, stock, finance, comptabilite, RH, CRM, achats, projets, helpdesk et rapports.
+Next.js 16, React 19, TypeScript, Tailwind CSS 4, Prisma 7, PostgreSQL.
 
-## Core ideas
+## Démarrer en local
 
-- One installation belongs to one client and runs on the client's own VPS.
-- One client installation can manage many companies.
-- Every business record is scoped with `companyId`.
-- Users receive roles per company through a company membership.
-- Roles contain permissions such as `customer.read` or `invoice.*`.
-- Companies activate modules independently with `CompanyModule`.
-- Data isolation is enforced by always filtering business records by the active company.
-
-## Stack
-
-- TanStack Start
-- React 19
-- Tailwind CSS 4
-- Prisma 5
-- SQLite for local development
-- PostgreSQL target for production VPS deployments
-- Docker / Dokploy / Cloudflare-ready deployment target
-
-## Local setup
+Il faut Node.js 24 et PostgreSQL (`docker compose up -d postgres` en lance un).
 
 ```sh
+cp .env.example .env
 npm install
-npm run db:generate
-npm run db:migrate
+npm run db:deploy
 npm run dev
 ```
 
-The app runs on `http://localhost:3000`.
+Ouvre http://localhost:3000 : la première visite crée le compte propriétaire. Pour partir d'une base remplie, lance `npm run db:seed` avant cette étape. Les identifiants de démonstration sont dans `prisma/seed.ts`.
 
-## Database model
+## Fonctions facultatives
 
-The Prisma schema defines:
+Le menu se limite à l'essentiel. Prospects et opportunités, présences et congés s'activent dans Paramètres > Fonctions. Éteindre une fonction ne supprime aucune donnée.
 
-- `Workspace`, `Plan`, `Subscription`
-- `User`, `Company`, `CompanyMembership`
-- `Role`, `Permission`, `UserRole`, `RolePermission`
-- `CompanyInvitation`
-- `ModuleDefinition`, `CompanyModule`
-- company-scoped example records with `Customer` and `Order`
-- company-scoped `AuditLog`
+## Fiscalité ivoirienne
 
-This gives the project a self-hosted ERP core before connecting all business modules to persistent data.
+Choisis le régime (TEE, RME, RSI, RNI) dans Paramètres > Entreprise. Seuls RSI et RNI facturent la TVA. Rapports > Fiscal Côte d'Ivoire prépare les chiffres d'une période : chiffre d'affaires, TVA, encaissements, dépenses, résultat et seuils. Les seuils et le taux sont dans `src/utils/tax.ts`, à revoir à chaque annexe fiscale. L'application n'émet pas de facture normalisée (FNE) ni de reçu normalisé (RNE).
 
-## Routes
+## Mettre en production
 
-Access:
+1. Dans `.env`, renseigne `POSTGRES_PASSWORD`, `APP_BASE_URL` (en `https://`) et `TZ`.
+2. Crée le compte propriétaire **avant** d'ouvrir le site. Tant qu'il n'existe pas, la première personne qui ouvre `/setup` devient propriétaire.
 
-- `/` redirects to `/login`
-- `/login` authentication
-- `/setup` first administrator setup
+   ```sh
+   docker compose --profile app build
+   docker compose --profile app run --rm migrate
+   docker compose --profile app run --rm -e ADMIN_NAME -e ADMIN_EMAIL -e ADMIN_PASSWORD migrate npm run account:create
+   ```
 
-Customer application:
+   Les trois variables `ADMIN_*` se définissent dans le terminal. Le mot de passe fait 10 caractères au moins.
+3. Lance l'application, puis place un reverse proxy HTTPS devant le port 3000.
 
-- `/:companySlug/dashboard`
-- `/:companySlug/crm`, `/:companySlug/crm/leads`, `/:companySlug/crm/deals`, `/:companySlug/crm/pipelines`
-- `/:companySlug/sales`, `/:companySlug/sales/quotations`, `/:companySlug/sales/orders`, `/:companySlug/sales/invoices`, `/:companySlug/sales/returns`
-- `/:companySlug/pos`, `/:companySlug/pos/register`, `/:companySlug/pos/sales-report`
-- `/:companySlug/products-services`
-- `/:companySlug/inventory`, `/:companySlug/inventory/warehouses`, `/:companySlug/inventory/transfers`
-- `/:companySlug/finance`, `/:companySlug/finance/bank-accounts`, `/:companySlug/finance/customer-payments`, `/:companySlug/finance/vendor-payments`, `/:companySlug/finance/revenues`, `/:companySlug/finance/expenses`
-- `/:companySlug/accounting`, `/:companySlug/accounting/chart-of-accounts`, `/:companySlug/accounting/ledger`, `/:companySlug/accounting/trial-balance`, `/:companySlug/accounting/profit-loss`
-- `/:companySlug/hr`, `/:companySlug/hr/employees`, `/:companySlug/hr/attendances`, `/:companySlug/hr/leaves`, `/:companySlug/hr/payrolls`, `/:companySlug/hr/shifts`
-- `/:companySlug/purchases`, `/:companySlug/projects`, `/:companySlug/helpdesk`, `/:companySlug/reports`, `/:companySlug/settings`
+   ```sh
+   docker compose --profile app up -d
+   ```
 
-The public site and the ERP application use separate layouts. Public pages explain the product and installation offer; application pages use an ERP sidebar scoped to the active company.
+`/api/health` répond 200 quand l'application et sa base fonctionnent. Sauvegarde la base chaque jour (`pg_dump`) : toutes les données y sont.
+
+Mot de passe du propriétaire perdu : relance `account:create` avec son e-mail et un nouveau mot de passe.
+
+## Reprendre une base de l'ancienne version
+
+Fais une sauvegarde, puis `npm run db:deploy`. Les données sont conservées. Si la base contient plusieurs entreprises, indique celle de DevSongue dans `COMPANY_SLUG`.
+
+## Commandes
+
+| Commande | Rôle |
+| --- | --- |
+| `npm run dev` | Serveur de développement |
+| `npm run build` puis `npm start` | Version de production |
+| `npm run typecheck` | Vérification des types |
+| `npm test` | Tests des parcours. `TEST_DATABASE_URL` doit désigner une base migrée dont le nom finit par `_test` : elle est vidée. |
+| `npm run db:migrate` | Créer une migration après un changement de schéma |
+| `npm run account:create` | Créer le propriétaire ou remplacer un mot de passe |
+
+Le code est décrit dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), l'envoi d'images dans [docs/R2.md](docs/R2.md).

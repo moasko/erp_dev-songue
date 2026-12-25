@@ -1,23 +1,18 @@
+'use client'
+
 import * as React from 'react'
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { buttonClass, inputClass } from './styles'
 import { useMoney } from '~/context/CompanyContext'
 
 // Briques d'interface partagees par les pages metier : memes modales, memes
 // confirmations, memes notifications partout, au lieu d'une copie par page.
 
-export const buttonClass = {
-  primary: 'inline-flex h-10 items-center justify-center gap-2 rounded bg-slate-950 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50',
-  secondary: 'inline-flex h-10 items-center justify-center gap-2 rounded border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50',
-  danger: 'inline-flex h-10 items-center justify-center gap-2 rounded bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50',
-  icon: 'inline-flex size-8 items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-950 disabled:opacity-40',
-  iconDanger: 'inline-flex size-8 items-center justify-center rounded border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40',
-}
-
-export const inputClass = 'w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-950'
+export { buttonClass, inputClass }
 
 // Les erreurs metier levees par le serveur ("Client introuvable.") sont
-// courtes et lisibles ; une erreur technique (Prisma, reseau, validation zod)
+// courtes et lisibles ; une erreur technique (Prisma, réseau, validation zod)
 // ne doit pas etre montree telle quelle a l'utilisateur.
 export function errorMessage(error: unknown, fallback = 'Une erreur est survenue. Réessaie dans un instant.') {
   const message = error instanceof Error ? error.message : ''
@@ -40,18 +35,16 @@ export function toDateInput(value: string | Date | null | undefined) {
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
 }
 
-export function PageHeader({ eyebrow, title, description, actions }: {
-  eyebrow?: string
+export function PageHeader({ title, description, actions }: {
   title: string
   description?: string
   actions?: React.ReactNode
 }) {
   return (
-    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        {eyebrow ? <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{eyebrow}</p> : null}
-        <h1 className="mt-1 text-2xl font-bold text-slate-950">{title}</h1>
-        {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
+        <h1 className="text-xl font-semibold text-slate-950">{title}</h1>
+        {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -67,13 +60,13 @@ export function StatCard({ title, value, detail, icon: Icon, tone = 'default' }:
 }) {
   const iconTone = tone === 'alert' ? 'text-rose-500' : tone === 'success' ? 'text-emerald-500' : 'text-slate-300'
   return (
-    <div className="neon-surface rounded p-5">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{title}</p>
+    <div className="panel min-w-0 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3">
+      <div className="mb-1 flex items-start justify-between gap-3">
+        <p className="text-xs font-medium text-slate-500">{title}</p>
         {Icon ? <Icon className={`size-4 ${iconTone}`} /> : null}
       </div>
-      <p className="text-2xl font-bold text-slate-950">{value}</p>
-      {detail ? <p className="mt-1 text-xs font-medium text-slate-500">{detail}</p> : null}
+      <p className="text-base font-semibold tabular-nums text-slate-950 sm:text-lg">{value}</p>
+      {detail ? <p className="mt-0.5 text-xs text-slate-500">{detail}</p> : null}
     </div>
   )
 }
@@ -85,13 +78,13 @@ export function EmptyState({ icon: Icon, title, text, action }: {
   action?: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col items-center px-5 py-12 text-center">
+    <div className="flex flex-col items-center px-5 py-8 text-center">
       {Icon ? (
         <span className="mb-3 grid size-11 place-items-center rounded-full bg-slate-100 text-slate-400">
           <Icon className="size-5" />
         </span>
       ) : null}
-      <p className="font-bold text-slate-950">{title}</p>
+      <p className="font-semibold text-slate-950">{title}</p>
       {text ? <p className="mt-1 max-w-sm text-sm text-slate-500">{text}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>
@@ -107,7 +100,7 @@ const badgeTones = {
 }
 
 export function Badge({ tone = 'slate', children }: { tone?: keyof typeof badgeTones; children: React.ReactNode }) {
-  return <span className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold ${badgeTones[tone]}`}>{children}</span>
+  return <span className={`inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-semibold ${badgeTones[tone]}`}>{children}</span>
 }
 
 const openModals: string[] = []
@@ -142,16 +135,16 @@ export function Modal({ title, description, onClose, children, size = 'md' }: {
   const width = { sm: 'max-w-md', md: 'max-w-2xl', lg: 'max-w-4xl', xl: 'max-w-6xl' }[size]
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/40 px-3 py-6 sm:items-center sm:px-4"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 px-3 py-6 sm:px-4"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}
     >
-      <div className={`w-full ${width} rounded border border-slate-200 bg-white shadow-xl`}>
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-4 py-4 sm:px-5">
+      <div className={`my-auto w-full ${width} rounded-lg border border-slate-200 bg-surface shadow-xl`}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-3 py-2.5 sm:px-4">
           <div>
-            <h2 className="text-lg font-bold text-slate-950">{title}</h2>
+            <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
             {description ? <p className="mt-0.5 text-sm text-slate-500">{description}</p> : null}
           </div>
           <button type="button" onClick={onClose} className={buttonClass.icon} aria-label="Fermer">
@@ -172,7 +165,7 @@ export function Field({ label, hint, children, className = '' }: {
 }) {
   return (
     <label className={`block ${className}`}>
-      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-400">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
       {children}
       {hint ? <span className="mt-1 block text-xs text-slate-500">{hint}</span> : null}
     </label>
@@ -221,7 +214,7 @@ export function MoneyInput({ name, defaultValue, value, onChange, required, auto
         aria-label={aria['aria-label']}
         className={`${inputClass} pr-14 text-right tabular-nums`}
       />
-      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">{symbol}</span>
+      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">{symbol}</span>
       {name ? <input type="hidden" name={name} value={raw} /> : null}
     </div>
   )
@@ -327,7 +320,7 @@ export function FeedbackProvider({ children }: { children: React.ReactNode }) {
           const Icon = toast.tone === 'error' ? AlertTriangle : toast.tone === 'info' ? Info : CheckCircle2
           const tone = toast.tone === 'error' ? 'border-rose-200 text-rose-700' : toast.tone === 'info' ? 'border-slate-200 text-slate-700' : 'border-emerald-200 text-emerald-700'
           return (
-            <div key={toast.id} role="status" className={`pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded border bg-white px-4 py-3 text-sm font-semibold shadow-lg ${tone}`}>
+            <div key={toast.id} role="status" className={`pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-lg border bg-surface px-4 py-3 text-sm font-semibold shadow-lg ${tone}`}>
               <Icon className="mt-0.5 size-4 shrink-0" />
               <span>{toast.message}</span>
             </div>

@@ -1,3 +1,5 @@
+# Développement : docker compose up -d postgres
+# Production    : docker compose --profile app up -d --build
 services:
   postgres:
     image: postgres:17-alpine
@@ -5,10 +7,11 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: erp
-      POSTGRES_PASSWORD: erp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-erp}
       POSTGRES_DB: erp
+    # Accessible depuis cette machine seulement.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -17,6 +20,35 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    profiles: [app]
+    build: { context: ., target: migrate }
+    environment: &database
+      DATABASE_URL: postgresql://erp:${POSTGRES_PASSWORD:-erp}@postgres:5432/erp
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app:
+    profiles: [app]
+    build: { context: ., target: app }
+    restart: unless-stopped
+    environment:
+      <<: *database
+      TZ: ${TZ:-Africa/Abidjan}
+      APP_BASE_URL: ${APP_BASE_URL:?Renseigne APP_BASE_URL dans .env}
+      TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-1}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-}
+    # À placer derrière un reverse proxy HTTPS.
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
 volumes:
   postgres-data:
-

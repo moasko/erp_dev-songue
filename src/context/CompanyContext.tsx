@@ -1,118 +1,52 @@
-import React, { createContext, useContext, ReactNode } from 'react'
-import {
-  formatMoney as formatMoneyWith,
-  formatSignedMoney as formatSignedMoneyWith,
-  currencySymbol as currencySymbolOf,
-} from '~/utils/currency'
+'use client'
 
-export type CompanyId = string
+import * as React from 'react'
+import { currencySymbol, formatMoney, formatSignedMoney } from '~/utils/currency'
+import { chargesVat, vatRate } from '~/utils/tax'
 
-export interface Company {
-  id: CompanyId
-  slug: string
-  name: string
-  logoUrl?: string | null
-  currency: string | null
-  locale: string | null
-  group: string
-  initial: string
-  color: string
-}
+export type AppCompany = { name: string; logoUrl: string | null; currency: string; locale: string; taxRegime: string | null }
+export type AppUser = { name: string; email: string; isOwner: boolean }
 
-interface CompanyContextType {
-  activeCompanyId: CompanyId
-  setActiveCompanyId: (id: CompanyId) => void
-  activeCompany: Company
-  companies: Company[]
-}
+type AppContextValue = { activeCompany: AppCompany; user: AppUser; allowed: string[] }
 
-const CompanyContext = createContext<CompanyContextType | undefined>(undefined)
+const AppContext = React.createContext<AppContextValue | null>(null)
 
-export function CompanyProvider({
-  children,
-  activeCompanySlug,
-  companies,
-}: {
-  children: ReactNode
-  activeCompanySlug: string
-  companies: Array<{
-    id: string
-    name: string
-    slug: string
-    logoUrl?: string | null
-    currency?: string | null
-    locale?: string | null
-  }>
-}) {
-  const normalizedCompanies = companies.map((company, index) => ({
-    id: company.slug,
-    slug: company.slug,
-    name: company.name,
-    logoUrl: company.logoUrl ?? null,
-    currency: company.currency ?? null,
-    locale: company.locale ?? null,
-    group: 'Entreprise',
-    initial: company.name.slice(0, 1).toUpperCase(),
-    color: companyColors[index % companyColors.length],
-  }))
-
-  const fallbackCompany = {
-    id: activeCompanySlug,
-    slug: activeCompanySlug,
-    name: activeCompanySlug,
-    logoUrl: null,
-    currency: null,
-    locale: null,
-    group: 'Entreprise',
-    initial: activeCompanySlug.slice(0, 1).toUpperCase(),
-    color: companyColors[0],
-  }
-
-  const activeCompany =
-    normalizedCompanies.find((company) => company.slug === activeCompanySlug) ??
-    normalizedCompanies[0] ??
-    fallbackCompany
-
-  return (
-    <CompanyContext.Provider
-      value={{
-        activeCompanyId: activeCompany.slug,
-        setActiveCompanyId: () => {},
-        activeCompany,
-        companies: normalizedCompanies,
-      }}
-    >
-      {children}
-    </CompanyContext.Provider>
-  )
+export function CompanyProvider({ company, user, allowed, children }: { company: AppCompany; user: AppUser; allowed: string[]; children: React.ReactNode }) {
+  const value = React.useMemo(() => ({ activeCompany: company, user, allowed }), [company, user, allowed])
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
 
 export function useCompany() {
-  const context = useContext(CompanyContext)
-  if (context === undefined) {
-    throw new Error('useCompany must be used within a CompanyProvider')
-  }
+  const context = React.useContext(AppContext)
+  if (!context) throw new Error('useCompany doit être utilisé sous <CompanyProvider>.')
   return context
 }
 
-// Formatage monetaire lie a la devise de l'entreprise active. C'est le seul point
-// d'entree pour afficher un montant : appeler `formatMoney` de ~/utils/currency
-// directement afficherait des francs CFA a une boutique ghaneenne.
-export function useMoney() {
-  const { activeCompany } = useCompany()
-  const { currency, locale } = activeCompany
-
-  return React.useMemo(
-    () => ({
-      currency,
-      locale,
-      symbol: currencySymbolOf(currency),
-      formatMoney: (value: number) => formatMoneyWith(value, { currency, locale }),
-      formatSignedMoney: (value: number, sign: '+' | '-' = '+') =>
-        formatSignedMoneyWith(value, sign, { currency, locale }),
-    }),
-    [currency, locale],
-  )
+// Droits de l'utilisateur, module actif compris. Le serveur les revérifie.
+export function useCan() {
+  const { allowed } = useCompany()
+  return React.useCallback((permission: string) => allowed.includes(permission), [allowed])
 }
 
-const companyColors = ['bg-slate-950', 'bg-slate-700', 'bg-slate-600', 'bg-slate-500']
+// Masque une action que l'utilisateur ne peut pas faire.
+export function Can({ do: permission, children }: { do: string; children: React.ReactNode }) {
+  return useCan()(permission) ? children : null
+}
+
+// Selon le régime fiscal, DevSongue facture la TVA ou non.
+export function useVat() {
+  const { taxRegime } = useCompany().activeCompany
+  const enabled = chargesVat(taxRegime)
+  return { enabled, defaultRate: enabled ? vatRate : 0, regime: taxRegime }
+}
+
+export function useMoney() {
+  const { currency, locale } = useCompany().activeCompany
+  return React.useMemo(() => ({
+    currency,
+    locale,
+    symbol: currencySymbol(currency),
+    formatMoney: (value: number) => formatMoney(value, { currency, locale }),
+    formatSignedMoney: (value: number, sign: '+' | '-' = '+') => formatSignedMoney(value, sign, { currency, locale }),
+  }), [currency, locale])
+}

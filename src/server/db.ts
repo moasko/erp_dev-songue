@@ -1,4 +1,3 @@
-import 'dotenv/config'
 import { Pool } from 'pg'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/client'
@@ -32,8 +31,5 @@ function createClient() {
   return client
 }
 
-export const prisma = globalForPrisma.prisma ?? createClient()
-
-if (process.env.NODE_ENV !== 'production') {
-  globalForPrisma.prisma = prisma
-}
+// Une seule instance par processus, y compris après un rechargement à chaud.
+export const prisma = (globalForPrisma.prisma ??= createClient())

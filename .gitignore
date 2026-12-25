@@ -1,22 +1,12 @@
 node_modules
-yarn.lock
-
-# Client Prisma : genere dans node_modules par `prisma generate`
-/src/generated/
-
-.DS_Store
-.cache
+.next
+out
+build
+next-env.d.ts
+*.tsbuildinfo
 .env
+.env.local
+.DS_Store
 .vercel
-.output
-.nitro
-/build/
-/api/
-/server/build
-/public/build# Sentry Config File
-.env.sentry-build-plugin
 /test-results/
 /playwright-report/
-/blob-report/
-/playwright/.cache/
-.tanstack

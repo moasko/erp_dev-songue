@@ -1,7 +1,9 @@
+'use client'
+
+import { createImageUploadUrl, getStorageState } from '~/server/actions/storage'
+import { unwrap } from '~/utils/action'
 import { Image as ImageIcon, Loader2, Upload, X } from 'lucide-react'
 import * as React from 'react'
-import { createImageUploadUrl, getStorageState } from '~/server/storage'
-import type { UploadKind } from '~/server/storage'
 
 // Champ image : televerse le fichier directement vers R2 via une URL presignee,
 // puis stocke l'URL publique. Si R2 n'est pas configure, le champ retombe sur la
@@ -15,7 +17,7 @@ let storageStatePromise: Promise<StorageState> | null = null
 
 function loadStorageState() {
   if (!storageStatePromise) {
-    storageStatePromise = getStorageState().catch(() => ({ enabled: false, maxUploadBytes: 0 }))
+    storageStatePromise = unwrap(getStorageState()).catch(() => ({ enabled: false, maxUploadBytes: 0 }))
   }
   return storageStatePromise
 }
@@ -24,7 +26,6 @@ const acceptedTypes = 'image/jpeg,image/png,image/webp,image/gif,image/avif'
 
 export function ImageUploadField({
   label,
-  companySlug,
   kind,
   hint,
   value,
@@ -33,8 +34,7 @@ export function ImageUploadField({
   defaultValue,
 }: {
   label: string
-  companySlug: string
-  kind: UploadKind
+  kind: 'product' | 'logo'
   hint?: string
   // Mode controle (formulaires a etat local).
   value?: string
@@ -78,14 +78,8 @@ export function ImageUploadField({
 
     setIsUploading(true)
     try {
-      const signed = await createImageUploadUrl({
-        data: { companySlug, kind, contentType: file.type, size: file.size },
-      })
+      const signed = await unwrap(createImageUploadUrl({ kind, contentType: file.type, size: file.size }))
 
-      if (!signed.ok) {
-        setError(signed.message)
-        return
-      }
 
       // Le Content-Type est signe : il doit correspondre exactement a celui
       // annonce au serveur, sinon R2 rejette la requete.
@@ -96,16 +90,16 @@ export function ImageUploadField({
       })
 
       if (!response.ok) {
-        setError("L'envoi de l'image a echoue. Réessaie.")
+        setError("L'envoi de l'image a échoué. Réessaie.")
         return
       }
 
       update(signed.publicUrl)
-    } catch {
-      setError("L'envoi de l'image a echoue. Verifie ta connexion.")
+    } catch (error) {
+      setError(error instanceof TypeError ? 'L’envoi de l’image a échoué. Vérifie ta connexion.' : (error as Error).message)
     } finally {
       setIsUploading(false)
-      // Permet de re-selectionner le meme fichier apres un echec.
+      // Permet de re-sélectionnér le meme fichier apres un echec.
       if (inputRef.current) inputRef.current.value = ''
     }
   }
@@ -114,16 +108,16 @@ export function ImageUploadField({
   if (storage && !storage.enabled) {
     return (
       <label className="block">
-        <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-400">{label}</span>
+        <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
         <input
           name={name}
           value={currentValue}
           onChange={(event) => update(event.target.value)}
           placeholder="https://..."
-          className="w-full rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-slate-950"
+          className="w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-primary"
         />
         <span className="mt-1 block text-xs text-slate-400">
-          Colle l'adresse d'une image. L'upload de fichiers n'est pas configure sur ce serveur.
+          Colle l'adresse d'une image. L'upload de fichiers n'est pas configuré sur ce serveur.
         </span>
       </label>
     )
@@ -131,11 +125,11 @@ export function ImageUploadField({
 
   return (
     <div className="block">
-      <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-400">{label}</span>
+      <span className="mb-1 block text-xs font-medium text-slate-500">{label}</span>
       {name ? <input type="hidden" name={name} value={currentValue} /> : null}
 
       <div className="flex items-start gap-3">
-        <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded border border-slate-200 bg-slate-50">
+        <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
           {currentValue ? (
             <img src={currentValue} alt="" className="size-full object-contain" />
           ) : (
@@ -160,7 +154,7 @@ export function ImageUploadField({
               type="button"
               onClick={() => inputRef.current?.click()}
               disabled={isUploading || !storage}
-              className="inline-flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isUploading ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
               {isUploading ? 'Envoi...' : currentValue ? 'Remplacer' : 'Choisir une image'}
@@ -169,7 +163,7 @@ export function ImageUploadField({
               <button
                 type="button"
                 onClick={() => update('')}
-                className="inline-flex items-center gap-2 rounded border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <X className="size-4" />
                 Retirer
