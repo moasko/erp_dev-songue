@@ -1,104 +1,37 @@
-# Architecture produit
+# Architecture
 
-## Positionnement
+## Une seule entreprise
 
-Ce projet est un ERP self-hosted multi-entreprises. Il n'est pas pense comme une plateforme SaaS mutualisee vendue par abonnement a plusieurs clients sur la meme instance.
+L'application ne sert que DevSongue. Les tables gardent une colonne `companyId`, héritée de la version multi-entreprises : `src/server/company.ts` fournit toujours le même identifiant. Continue à filtrer par `companyId` dans les requêtes, l'intégrité des données en dépend.
 
-Le modele cible est :
+## Où se trouve quoi
 
-- un client achete ou commande l'installation ;
-- l'application est deployee sur son propre VPS ;
-- l'instance peut contenir plusieurs entreprises du client ;
-- chaque entreprise a ses utilisateurs, roles, modules, workflows et donnees ;
-- les donnees metier sont separees par `companyId`.
+| Dossier | Contenu |
+| --- | --- |
+| `src/app` | Routes. `(app)` demande une connexion, `(auth)` non. |
+| `src/server/queries` | Lectures, appelées par les pages |
+| `src/server/actions` | Écritures (server actions), appelées par les écrans |
+| `src/views` | Écrans interactifs |
+| `src/components` | Éléments partagés, dont `ui.tsx` et le menu `navigation.ts` |
+| `src/utils` | Fonctions sans accès à la base |
 
-## Public vise
+Une page lit ses données dans `queries` et les passe à une vue. La vue appelle une action, puis `router.refresh()`.
 
-Le public cible est compose d'entrepreneurs, petites entreprises et groupes multi-entites. L'interface doit rester simple :
+## Règles à respecter
 
-- vocabulaire metier clair ;
-- sidebar organisee par grands domaines ;
-- actions visibles : nouveau devis, facture, vente POS, mouvement de stock, paiement, employe ;
-- pas de jargon technique dans l'application client.
+- **Droits.** Chaque lecture et chaque action commence par `requireAccess('permission')`, qui vérifie la session, le rôle et le module. Masquer un bouton avec `<Can>` n'est qu'un confort.
+- **Entrées.** Toute action passe par `action(schéma, …)`. Seules les `UserError` arrivent telles quelles à l'écran, les autres erreurs restent dans les journaux du serveur.
+- **Argent.** Les montants sont des entiers dans la devise, sans décimales, malgré le suffixe `Cents` de certaines colonnes. Le solde d'un compte change dans la même transaction que l'opération qui l'explique : il est toujours égal à la somme de ses opérations.
+- **Stock.** Il change par `moveStock` seulement : vente en caisse, facture émise ou annulée, achat reçu ou annulé, comptage. Un brouillon ne touche pas au stock.
+- **Comptes de la caisse.** `BankAccount.posKey` désigne le compte des espèces, du mobile money et de la carte. Le nom reste libre.
+- **Écritures simultanées.** Stock, paiements, clôture et numérotation utilisent une mise à jour conditionnelle ou un verrou. `tests/flows.test.ts` le vérifie.
+- **Historique.** Un ticket remboursé reste compté dans sa session, le remboursement est une opération séparée. Une facture émise s'annule, elle ne se supprime pas.
+- **Journal.** Toute écriture appelle `audit(…)` dans sa transaction. Ajoute le libellé dans `src/utils/auditLabels.ts`.
 
-## Domaines fonctionnels
+## Connexion
 
-L'ERP doit etre organise autour de modules activables par entreprise :
+Les mots de passe sont hachés avec scrypt. Les jetons de session, d'invitation et de réinitialisation ne sont stockés que hachés. Le cookie est `httpOnly`, et `secure` en production sauf si `APP_BASE_URL` commence par `http://`. La limite de tentatives et le cache de session vivent en mémoire : l'application doit tourner en une seule instance.
 
-- CRM : leads, clients, opportunites, pipelines.
-- Ventes : devis, commandes, factures, retours.
-- POS : caisse, tickets, sessions, rapports.
-- Catalogue : produits, services, categories, codes-barres.
-- Stock : entrepots, mouvements, transferts, alertes, inventaires.
-- Achats : fournisseurs, factures d'achat, retours.
-- Finance : banques, tresorerie, paiements clients/fournisseurs, revenus, depenses.
-- Comptabilite : plan comptable, ecritures, grand livre, balance, profit/loss.
-- RH : employes, presences, conges, salaires, paie, shifts.
-- Projets, helpdesk, documents, rapports et parametres.
+## Dates
 
-## Isolation des donnees
-
-Toutes les tables metier doivent porter `companyId`, sauf les tables globales de l'installation comme `Workspace`, `Plan` ou `ModuleDefinition`.
-
-Regle obligatoire dans les services :
-
-```ts
-where: {
-  companyId: session.companyId
-}
-```
-
-Un utilisateur peut avoir des roles differents selon l'entreprise :
-
-```txt
-Utilisateur
-├── Nova CI -> Admin
-├── Nova Senegal -> Comptable
-└── Nova Mali -> Lecture seule
-```
-
-## Authentification et acces
-
-L'authentification repose sur des sessions serveur stockees en base de donnees.
-
-- Au premier demarrage sur le VPS, si aucun `User` n'existe, `/login` redirige vers `/setup`.
-- `/setup` cree le premier compte proprietaire (`User.isOwner = true`), le workspace, la premiere entreprise, les modules, les roles systeme et la session.
-- `User.passwordHash` stocke le mot de passe hache avec `scrypt`.
-- `Session.tokenHash` stocke uniquement le hash du token de session.
-- Le token brut reste dans un cookie `httpOnly`, `sameSite=lax`, `secure` en production.
-- Les routes ERP `/:companySlug/...` verifient la session avant affichage.
-- L'acces a une entreprise est autorise seulement si l'utilisateur possede une `CompanyMembership` active pour ce `companySlug`.
-- Les roles et permissions sont resolus par entreprise via `CompanyMembership -> UserRole -> Role -> RolePermission`.
-- Le proprietaire peut creer d'autres entreprises, creer des roles et ajouter des gestionnaires par entreprise.
-
-Compte local de demonstration :
-
-```txt
-email: amadou@groupenova.com
-password: admin1234
-```
-
-## Base de donnees cible
-
-La base doit etre organisee en couches :
-
-- Core : users, companies, memberships, roles, permissions.
-- Modules : module definitions, company modules.
-- CRM : contacts, leads, deals, pipelines.
-- Sales : quotes, orders, invoices, returns, payments.
-- POS : registers, sessions, tickets, ticket lines.
-- Inventory : products, services, categories, warehouses, movements, transfers.
-- Finance : bank accounts, transactions, revenues, expenses.
-- Accounting : chart of accounts, journals, journal entries, tax rates.
-- HR : employees, attendances, leaves, payrolls, shifts.
-- Audit : immutable audit logs by company.
-
-## Deploiement
-
-Production cible :
-
-- VPS du client ;
-- PostgreSQL ;
-- Docker / Dokploy ;
-- domaine client via Cloudflare ;
-- stockage fichiers possible via disque local ou R2 selon besoin.
+Une journée suit le fuseau `TZ` du serveur. Les congés et présences sont des jours de calendrier, enregistrés à minuit UTC.

@@ -1,12 +1,16 @@
-import { useRouter } from '@tanstack/react-router'
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { createFinanceTransaction, deleteFinanceTransaction, updateFinanceTransaction } from '~/server/actions/finance'
+import { unwrap } from '~/utils/action'
 import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Download, Lock, Pencil, Plus, ReceiptText, Search, Trash2 } from 'lucide-react'
 import * as React from 'react'
-import { useMoney } from '~/context/CompanyContext'
-import { DateRangeFilter, matchesDatePreset, todayInputValue, type DatePreset } from '~/components/DateRangeFilter'
+import { useCan, useMoney } from '~/context/CompanyContext'
+import { PeriodFilter } from '~/components/PeriodFilter'
 import { EmptyState, Field, FormActions, Modal, PageHeader, StatCard, buttonClass, formatDate, inputClass, toDateInput, useAction, useFeedback, MoneyInput } from '~/components/ui'
 import { downloadCsv } from '~/utils/csvExport'
-import type { getFinanceData } from '~/server/dataFetchers'
-import { createFinanceTransaction, deleteFinanceTransaction, updateFinanceTransaction } from '~/server/operations'
+import { useUrlIntent } from '~/utils/hooks'
+import type { getFinanceData } from '~/server/queries/finance'
 
 export type FinanceData = Awaited<ReturnType<typeof getFinanceData>>
 export type FinanceTransaction = FinanceData['transactions'][number]
@@ -25,12 +29,12 @@ export const accountTypeLabels: Record<string, string> = {
   CreditCard: 'Carte / TPE',
 }
 
-export function TransactionList({ companySlug, transactions, accounts, empty }: {
-  companySlug: string
+export function TransactionList({ transactions, accounts, empty }: {
   transactions: FinanceTransaction[]
   accounts: FinanceAccount[]
   empty: string
 }) {
+  const canManage = useCan()('finance.manage')
   const router = useRouter()
   const { formatSignedMoney } = useMoney()
   const { confirm } = useFeedback()
@@ -45,8 +49,8 @@ export function TransactionList({ companySlug, transactions, accounts, empty }: 
       danger: true,
     })
     if (!ok) return
-    const result = await run(() => deleteFinanceTransaction({ data: { companySlug, transactionId: transaction.id } }), 'Opération supprimée.')
-    if (result) await router.invalidate()
+    const result = await run(() => unwrap(deleteFinanceTransaction({ transactionId: transaction.id })), 'Opération supprimée.')
+    if (result) await router.refresh()
   }
 
   if (!transactions.length) {
@@ -60,13 +64,13 @@ export function TransactionList({ companySlug, transactions, accounts, empty }: 
           const inflow = inflowTypes.has(transaction.type)
           const Icon = transaction.type.startsWith('Transfer') ? ArrowLeftRight : inflow ? ArrowUpRight : ArrowDownRight
           return (
-            <div key={transaction.id} className="list-row flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+            <div key={transaction.id} className="list-row flex items-center justify-between gap-3 px-4 py-2.5">
               <div className="flex min-w-0 items-center gap-3">
-                <span className={`flex size-9 shrink-0 items-center justify-center rounded ${inflow ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                <span className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${inflow ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
                   <Icon className="size-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-slate-950">{transaction.description}</p>
+                  <p className="truncate text-sm font-semibold text-slate-950">{transaction.description}</p>
                   <p className="truncate text-xs text-slate-500">
                     {formatDate(transaction.date)} · {transaction.category} · {transaction.account.name}
                     {transaction.reference ? ` · ${transaction.reference}` : ''}
@@ -74,8 +78,8 @@ export function TransactionList({ companySlug, transactions, accounts, empty }: 
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-3">
-                <p className={`text-sm font-bold ${inflow ? 'text-emerald-700' : 'text-slate-950'}`}>{formatSignedMoney(transaction.amount, inflow ? '+' : '-')}</p>
-                {transaction.editable ? (
+                <p className={`text-sm font-semibold ${inflow ? 'text-emerald-700' : 'text-slate-950'}`}>{formatSignedMoney(transaction.amount, inflow ? '+' : '-')}</p>
+                {transaction.editable && canManage ? (
                   <div className="flex gap-1.5">
                     <button type="button" onClick={() => setEditing(transaction)} className={buttonClass.icon} aria-label="Modifier l'opération"><Pencil className="size-3.5" /></button>
                     <button type="button" onClick={() => void remove(transaction)} disabled={pending} className={buttonClass.iconDanger} aria-label="Supprimer l'opération"><Trash2 className="size-3.5" /></button>
@@ -92,7 +96,7 @@ export function TransactionList({ companySlug, transactions, accounts, empty }: 
       </div>
       {editing ? (
         <TransactionFormModal
-          companySlug={companySlug}
+         
           type={editing.type as 'Income' | 'Expense'}
           accounts={accounts}
           transaction={editing}
@@ -105,23 +109,20 @@ export function TransactionList({ companySlug, transactions, accounts, empty }: 
 
 // Page commune "Entrees" / "Depenses" : filtre de periode, totaux, repartition
 // par categorie, liste modifiable et export.
-export function FinanceFlowPage({ companySlug, data, kind }: { companySlug: string; data: FinanceData; kind: 'Income' | 'Expense' }) {
+export function FinanceFlowPage({ data, kind }: { data: FinanceData; kind: 'Income' | 'Expense' }) {
   const { formatMoney } = useMoney()
-  const [datePreset, setDatePreset] = React.useState<DatePreset>('month')
-  const [startDate, setStartDate] = React.useState(todayInputValue())
-  const [endDate, setEndDate] = React.useState(todayInputValue())
   const [query, setQuery] = React.useState('')
   const [adding, setAdding] = React.useState(false)
   const income = kind === 'Income'
+  useUrlIntent({ onNew: () => { if (data.canManage) setAdding(true) }, onQuery: setQuery })
 
   const rows = React.useMemo(() => {
     const needle = query.trim().toLowerCase()
     return data.transactions.filter((tx) =>
       tx.type === kind
-      && matchesDatePreset(tx.date, datePreset, startDate, endDate)
       && (!needle || [tx.description, tx.category, tx.reference, tx.account.name].some((value) => value?.toLowerCase().includes(needle))),
     )
-  }, [data.transactions, kind, datePreset, startDate, endDate, query])
+  }, [data.transactions, kind, query])
 
   const total = rows.reduce((sum, tx) => sum + tx.amount, 0)
   const byCategory = React.useMemo(() => {
@@ -131,7 +132,7 @@ export function FinanceFlowPage({ companySlug, data, kind }: { companySlug: stri
   }, [rows])
 
   function exportCsv() {
-    downloadCsv(income ? 'entrées.csv' : 'dépenses.csv', rows, [
+    downloadCsv(income ? 'recettes.csv' : 'depenses.csv', rows, [
       { header: 'Date', value: (tx) => formatDate(tx.date) },
       { header: 'Libellé', value: (tx) => tx.description },
       { header: 'Catégorie', value: (tx) => tx.category },
@@ -142,38 +143,36 @@ export function FinanceFlowPage({ companySlug, data, kind }: { companySlug: stri
   }
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl px-4 py-4 sm:px-6">
       <PageHeader
-        eyebrow="Argent"
-        title={income ? 'Entrées' : 'Dépenses'}
+        title={income ? 'Recettes' : 'Dépenses'}
         description={income ? 'Paiements clients, ventes en caisse et autres recettes.' : 'Achats, charges, paiements fournisseurs et sorties de caisse.'}
         actions={(
           <>
             <button type="button" onClick={exportCsv} disabled={!rows.length} className={buttonClass.secondary}><Download className="size-4" />Exporter</button>
-            <button type="button" onClick={() => setAdding(true)} className={buttonClass.primary}><Plus className="size-4" />{income ? 'Nouvelle entrée' : 'Nouvelle dépense'}</button>
+            {data.canManage ? <button type="button" onClick={() => setAdding(true)} className={buttonClass.primary}><Plus className="size-4" />{income ? 'Nouvelle recette' : 'Nouvelle dépense'}</button> : null}
           </>
         )}
       />
-      <div className="mb-6">
-        <DateRangeFilter preset={datePreset} startDate={startDate} endDate={endDate} onPresetChange={setDatePreset} onStartDateChange={setStartDate} onEndDateChange={setEndDate} />
-      </div>
-      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <PeriodFilter from={data.period.from} to={data.period.to} />
+      {data.truncated ? <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">Seules les 1000 opérations les plus récentes sont listées. Réduis la période pour tout voir.</p> : null}
+      <div className="mb-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-          <StatCard title={income ? 'Total des entrées' : 'Total des dépenses'} value={formatMoney(total)} icon={income ? ArrowUpRight : ArrowDownRight} tone={income ? 'success' : 'default'} />
+          <StatCard title={income ? 'Total des recettes' : 'Total des dépenses'} value={formatMoney(total)} icon={income ? ArrowUpRight : ArrowDownRight} tone={income ? 'success' : 'default'} />
           <StatCard title="Opérations" value={rows.length.toString()} detail={`${byCategory.length} catégorie${byCategory.length > 1 ? 's' : ''}`} />
         </div>
-        <section className="neon-surface rounded p-5">
-          <h2 className="mb-4 text-xs font-bold uppercase tracking-wide text-slate-400">Par catégorie</h2>
+        <section className="panel rounded-xl p-5">
+          <h2 className="mb-4 text-xs font-medium text-slate-500">Par catégorie</h2>
           {byCategory.length ? (
             <div className="space-y-3">
               {byCategory.map(([category, amount]) => (
                 <div key={category}>
                   <div className="mb-1 flex justify-between gap-3 text-sm">
                     <span className="truncate font-semibold text-slate-700">{category}</span>
-                    <span className="shrink-0 font-bold text-slate-950">{formatMoney(amount)}</span>
+                    <span className="shrink-0 font-semibold text-slate-950">{formatMoney(amount)}</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-slate-100">
-                    <div className={`h-1.5 rounded-full ${income ? 'bg-emerald-500' : 'bg-orange-500'}`} style={{ width: `${total ? Math.max(2, (amount / total) * 100) : 0}%` }} />
+                    <div className={`h-1.5 rounded-full ${income ? 'bg-(--chart-in)' : 'bg-(--chart-out)'}`} style={{ width: `${total ? Math.max(2, (amount / total) * 100) : 0}%` }} />
                   </div>
                 </div>
               ))}
@@ -181,22 +180,21 @@ export function FinanceFlowPage({ companySlug, data, kind }: { companySlug: stri
           ) : <p className="text-sm text-slate-500">Rien sur cette période.</p>}
         </section>
       </div>
-      <section className="neon-surface overflow-hidden rounded">
+      <section className="panel overflow-hidden rounded-xl">
         <div className="border-b border-slate-200 p-3">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un libellé, une catégorie, un compte" className={`${inputClass} pl-9`} />
           </label>
         </div>
-        <TransactionList companySlug={companySlug} transactions={rows} accounts={data.accounts} empty={income ? 'Aucune entrée sur cette période' : 'Aucune dépense sur cette période'} />
+        <TransactionList transactions={rows} accounts={data.accounts} empty={income ? 'Aucune recette sur cette période' : 'Aucune dépense sur cette période'} />
       </section>
-      {adding ? <TransactionFormModal companySlug={companySlug} type={kind} accounts={data.accounts} onClose={() => setAdding(false)} /> : null}
+      {adding ? <TransactionFormModal type={kind} accounts={data.accounts} onClose={() => setAdding(false)} /> : null}
     </main>
   )
 }
 
-export function TransactionFormModal({ companySlug, type, accounts, transaction, onClose }: {
-  companySlug: string
+export function TransactionFormModal({ type, accounts, transaction, onClose }: {
   type: 'Income' | 'Expense'
   accounts: FinanceAccount[]
   transaction?: FinanceTransaction | null
@@ -212,7 +210,6 @@ export function TransactionFormModal({ companySlug, type, accounts, transaction,
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const payload = {
-      companySlug,
       accountId: String(form.get('accountId') || ''),
       description: String(form.get('description') ?? ''),
       amount: Number(form.get('amount')),
@@ -222,18 +219,18 @@ export function TransactionFormModal({ companySlug, type, accounts, transaction,
     }
     const result = await run(
       () => transaction
-        ? updateFinanceTransaction({ data: { ...payload, transactionId: transaction.id } })
-        : createFinanceTransaction({ data: { ...payload, accountId: payload.accountId || undefined, type } }),
-      transaction ? 'Opération modifiée.' : type === 'Income' ? 'Entrée enregistrée.' : 'Dépense enregistrée.',
+        ? unwrap(updateFinanceTransaction({ ...payload, transactionId: transaction.id }))
+        : unwrap(createFinanceTransaction({ ...payload, accountId: payload.accountId || undefined, type })),
+      transaction ? 'Opération modifiée.' : type === 'Income' ? 'Recette enregistrée.' : 'Dépense enregistrée.',
     )
     if (!result) return
     onClose()
-    await router.invalidate()
+    await router.refresh()
   }
 
   return (
     <Modal
-      title={transaction ? "Modifier l'opération" : type === 'Income' ? 'Nouvelle entrée' : 'Nouvelle dépense'}
+      title={transaction ? "Modifier l'opération" : type === 'Income' ? 'Nouvelle recette' : 'Nouvelle dépense'}
       description={transaction ? 'Le solde du compte est recalculé automatiquement.' : undefined}
       onClose={onClose}
     >

@@ -6,7 +6,8 @@
 // dans .env — l'API Resend est appelee en HTTP, sans dependance supplementaire.
 // Un autre fournisseur se branche en ajoutant un cas dans `resolveTransport`.
 
-import { getRequestHeader } from '@tanstack/react-start/server'
+import 'server-only'
+import { headers } from 'next/headers'
 
 export type MailMessage = {
   to: string
@@ -35,7 +36,7 @@ export function mailIsConfigured() {
 }
 
 function fromAddress() {
-  return process.env.MAIL_FROM || 'DevSongue Business <onboarding@resend.dev>'
+  return process.env.MAIL_FROM || 'DevSongue <onboarding@resend.dev>'
 }
 
 export async function sendMail(message: MailMessage): Promise<MailResult> {
@@ -92,12 +93,12 @@ export async function sendMail(message: MailMessage): Promise<MailResult> {
 // d'empoisonner un lien de réinitialisation (l'attaquant force un Host qui lui
 // appartient, la victime clique, le token part chez lui). On l'accepte donc en
 // developpement seulement ; en production APP_BASE_URL est obligatoire.
-export function appBaseUrl(): string | null {
+export async function appBaseUrl(): Promise<string | null> {
   const configured = process.env.APP_BASE_URL?.trim().replace(/\/+$/, '')
   if (configured) return configured
   if (process.env.NODE_ENV === 'production') return null
 
-  const host = getRequestHeader('host')
+  const host = (await headers()).get('host')
   if (!host) return null
   return `http://${host}`
 }
@@ -113,7 +114,7 @@ export function invitationEmail(input: {
     text: [
       'Bonjour,',
       '',
-      `${input.inviterName} vous invite à rejoindre ${input.companyName} sur DevSongue Business`,
+      `${input.inviterName} vous invite à rejoindre ${input.companyName} sur DevSongue`,
       `en tant que « ${input.roleName} ».`,
       '',
       'Créez votre compte ici :',
@@ -122,7 +123,7 @@ export function invitationEmail(input: {
       'Ce lien expire dans 7 jours.',
       "Si vous n'attendiez pas cette invitation, ignorez ce message.",
       '',
-      'DevSongue Business',
+      'DevSongue',
     ].join('\n'),
   }
 }
@@ -144,25 +145,7 @@ export function passwordResetEmail(input: {
       "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message :",
       "votre mot de passe actuel reste valable.",
       '',
-      'DevSongue Business',
-    ].join('\n'),
-  }
-}
-
-export function verificationCodeEmail(input: { code: string; name: string }): Omit<MailMessage, 'to'> {
-  return {
-    subject: `${input.code} — votre code de vérification`,
-    text: [
-      `Bonjour ${input.name},`,
-      '',
-      'Voici le code pour confirmer votre adresse e-mail :',
-      '',
-      `    ${input.code}`,
-      '',
-      'Ce code expire dans 15 minutes.',
-      "Si vous n'êtes pas a l'origine de cette demande, ignorez ce message.",
-      '',
-      'DevSongue Business',
+      'DevSongue',
     ].join('\n'),
   }
 }

@@ -6,7 +6,7 @@ type AttemptBucket = {
   blockedUntil: number
 }
 
-const buckets = new Map<string, AttemptBucket>()
+const buckets: Map<string, AttemptBucket> = ((globalThis as any).erpAttemptBuckets ??= new Map())
 
 const maxBuckets = 10_000
 const windowMs = 15 * 60 * 1000
@@ -54,7 +54,7 @@ type ThrottleBucket = {
   windowStartAt: number
 }
 
-const throttleBuckets = new Map<string, ThrottleBucket>()
+const throttleBuckets: Map<string, ThrottleBucket> = ((globalThis as any).erpThrottleBuckets ??= new Map())
 const maxThrottleBuckets = 20_000
 
 export function throttle(key: string, limit: number, windowMs: number): { allowed: boolean; retryAfterSeconds: number } {
