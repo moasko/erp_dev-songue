@@ -22,9 +22,9 @@ const newPassword = password.min(minPasswordLength, { error: `Mot de passe de ${
   .refine((value) => value.length >= minPasswordLength, { error: `Mot de passe de ${minPasswordLength} caractères minimum.` })
 const email = z.string().trim().toLowerCase().email()
 
-function assertNotBlocked(keys: string[]) {
+async function assertNotBlocked(keys: string[]) {
   for (const key of keys) {
-    const { blocked, retryAfterSeconds } = isBlocked(key)
+    const { blocked, retryAfterSeconds } = await isBlocked(key)
     if (blocked) throw new UserError(`Trop de tentatives. Réessaie dans ${Math.max(1, Math.ceil(retryAfterSeconds / 60))} min.`)
   }
 }
@@ -35,7 +35,7 @@ const dummyHash = `scrypt:${'0'.repeat(32)}:${'0'.repeat(128)}`
 export const login = action(z.object({ email, password: password.min(1), totpCode: z.string().max(20).optional() }), async (data) => {
   const ip = await clientIp()
   const keys = [`login:email:${data.email}`, `login:ip:${ip}`]
-  assertNotBlocked(keys)
+  await assertNotBlocked(keys)
 
   const companyId = await getCompanyId()
   const user = await prisma.user.findUnique({
@@ -47,7 +47,7 @@ export const login = action(z.object({ email, password: password.min(1), totpCod
 
   const valid = await verifyPassword(data.password, user?.passwordHash || dummyHash)
   if (!user || !valid) {
-    keys.forEach(recordFailure)
+    await Promise.all(keys.map(recordFailure))
     await log(false, user ? 'password' : 'unknown_user')
     throw new UserError('E-mail ou mot de passe incorrect.')
   }
@@ -58,7 +58,7 @@ export const login = action(z.object({ email, password: password.min(1), totpCod
   if (user.totpSecret && user.totpEnabledAt) {
     if (!data.totpCode) return { needsTotp: true }
     if (!verifyTotp(user.totpSecret, data.totpCode)) {
-      keys.forEach(recordFailure)
+      await Promise.all(keys.map(recordFailure))
       await log(false, 'totp')
       throw new UserError('Code de vérification invalide.')
     }
@@ -66,7 +66,7 @@ export const login = action(z.object({ email, password: password.min(1), totpCod
 
   // Seul le compteur du compte est remis à zéro : sinon un compte valide
   // permettrait d'effacer les échecs de l'adresse IP.
-  recordSuccess(keys[0])
+  await recordSuccess(keys[0])
   await createSessionForUser(user.id)
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
   await prisma.session.deleteMany({ where: { userId: user.id, expiresAt: { lt: new Date() } } })
@@ -128,11 +128,11 @@ export const requestPasswordReset = action(z.object({ email }), async (data) => 
 
 export const resetPassword = action(z.object({ token: z.string().min(1).max(200), password: newPassword }), async (data) => {
   const key = `reset:ip:${await clientIp()}`
-  assertNotBlocked([key])
+  await assertNotBlocked([key])
   const invalid = 'Ce lien est invalide, expiré ou déjà utilisé.'
   const reset = await prisma.passwordResetToken.findUnique({ where: { tokenHash: hashToken(data.token) } })
   if (!reset || reset.usedAt || reset.expiresAt <= new Date()) {
-    recordFailure(key)
+    await recordFailure(key)
     throw new UserError(invalid)
   }
   const passwordHash = await hashPassword(data.password)
@@ -150,11 +150,11 @@ export const acceptInvitation = action(
   z.object({ token: z.string().min(1).max(200), name: shortText.optional(), password: password.optional() }),
   async (data) => {
     const key = `invite:ip:${await clientIp()}`
-    assertNotBlocked([key])
+    await assertNotBlocked([key])
     const invalid = 'Cette invitation est invalide, expirée ou déjà utilisée.'
     const invitation = await prisma.companyInvitation.findUnique({ where: { tokenHash: hashToken(data.token) } })
     if (!invitation || invitation.acceptedAt || invitation.expiresAt <= new Date() || invitation.companyId !== (await getCompanyId())) {
-      recordFailure(key)
+      await recordFailure(key)
       throw new UserError(invalid)
     }
     const existing = await prisma.user.findUnique({ where: { email: invitation.email } })
@@ -162,7 +162,7 @@ export const acceptInvitation = action(
       // Le lien seul ne suffit pas à rattacher un compte existant.
       const context = await getSessionContext()
       if (context?.user.id !== existing.id && !(data.password && (await verifyPassword(data.password, existing.passwordHash)))) {
-        if (data.password) recordFailure(key)
+        if (data.password) await recordFailure(key)
         throw new UserError('Saisis le mot de passe de ton compte existant pour accepter.')
       }
     } else {
@@ -188,7 +188,7 @@ export const acceptInvitation = action(
         data: { companyId: invitation.companyId, actorId: user.id, action: 'membership.invitation_accepted', entity: 'CompanyMembership', entityId: membership.id, metadata: JSON.stringify({ email: invitation.email, role: role.name }) },
       })
     })
-    recordSuccess(key)
+    await recordSuccess(key)
     invalidateSessionCache()
     // La double authentification éventuelle se vérifie sur l'écran de connexion.
     return { ok: true }

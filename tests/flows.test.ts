@@ -266,6 +266,17 @@ describe('accès', () => {
     expect((await getAuditLog({ page: 1, query: 'invitation' })).total).toBeGreaterThan(0)
   })
 
+  it('bloque un compte après cinq mots de passe faux, même envoyés ensemble', async () => {
+    const session = new Map(jar)
+    const wrong = { email: 'cible@devsongue.test', password: 'pas-le-bon' }
+    await Promise.all(Array.from({ length: 5 }, () => login(wrong)))
+    expect(await refused(login(wrong))).toMatch(/Trop de tentatives/)
+    expect((await prisma.loginAttempt.findUniqueOrThrow({ where: { key: 'login:email:cible@devsongue.test' } })).blockedUntil).not.toBeNull()
+    await prisma.loginAttempt.deleteMany()
+    jar.clear()
+    for (const [key, value] of session) jar.set(key, value)
+  })
+
   it('un module désactivé est fermé même au propriétaire', async () => {
     await ok(updateModule({ moduleKey: 'pos', enabled: false }))
     await refused(openPosSession({ openingBalance: 0 }))

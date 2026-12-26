@@ -32,7 +32,9 @@ export type SessionContext = {
 
 // Cache de session en mémoire du processus : évite de recharger rôles et
 // permissions à chaque requête. Toute modification de droits le vide.
-const ttlMs = 30_000
+// Avec plusieurs copies de l'application (Vercel), chacune a son cache : un accès
+// retiré doit y expirer vite.
+const ttlMs = process.env.VERCEL ? 5_000 : 30_000
 const maxEntries = 5000
 const store = ((globalThis as any).erpSessionCache ??= new Map()) as Map<string, { context: SessionContext; cachedAt: number }>
 

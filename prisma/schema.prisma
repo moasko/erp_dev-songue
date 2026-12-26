@@ -949,3 +949,13 @@ model PurchaseInvoiceLine {
   @@index([invoiceId])
   @@index([itemId])
 }
+
+// Échecs de connexion : en base, car l'hébergement peut lancer plusieurs copies.
+model LoginAttempt {
+  key           String    @id
+  failures      Int       @default(1)
+  windowStartAt DateTime  @default(now())
+  blockedUntil  DateTime?
+
+  @@index([windowStartAt])
+}
