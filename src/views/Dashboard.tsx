@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertTriangle, ArrowRight, Banknote, Boxes, CheckCircle2, Clock, Contact, FileText, Package, ReceiptText, ShoppingCart, TrendingDown, TrendingUp, Truck, UserPlus } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Banknote, Boxes, CheckCircle2, Clock, Contact, FileText, Package, ReceiptText, ShoppingCart, TrendingDown, TrendingUp, Truck, UserPlus, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { FlowChart } from '~/components/FlowChart'
 import { StatCard, buttonClass } from '~/components/ui'
@@ -11,6 +11,7 @@ import type { DashboardTodo, getDashboardData } from '~/server/queries/dashboard
 type Data = Awaited<ReturnType<typeof getDashboardData>>
 
 const todoIcons: Record<DashboardTodo['kind'], LucideIcon> = {
+  negative_account: Wallet,
   overdue_invoice: ReceiptText,
   supplier_due: Truck,
   low_stock: Package,
@@ -60,7 +61,7 @@ export function DashboardView({ data }: { data: Data }) {
       {actions.length ? <nav aria-label="Actions rapides" className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{actions.map((action, index) => <Link key={action.title} href={action.to} className={index ? buttonClass.secondary : buttonClass.primary}><action.icon className="size-4" />{action.title}</Link>)}</nav> : null}
 
       <section className="stat-grid">
-        {data.balance !== null ? <StatCard icon={Banknote} title="Argent disponible" value={formatMoney(data.balance)} detail="Caisse et comptes actifs" /> : null}
+        {data.balance !== null ? <StatCard icon={Banknote} title="Argent disponible" value={formatMoney(data.balance)} tone={data.balance < 0 ? 'alert' : 'default'} detail={data.balance < 0 ? 'Il manque des entrées : voir « À traiter »' : 'Caisse et comptes actifs'} /> : null}
         {data.can.pos ? <StatCard icon={ShoppingCart} title="Caisse du jour" value={formatMoney(data.todaySales.total)} detail={`${data.todaySales.count} ticket${data.todaySales.count > 1 ? 's' : ''}`} /> : null}
         {data.can.finance ? <StatCard icon={TrendingUp} title="Recettes du mois" value={formatMoney(data.monthIncome)} tone="success" detail={`Dépenses : ${formatMoney(data.monthExpense)}`} /> : null}
         {data.can.stock ? <StatCard icon={Boxes} title="Stock bas" value={data.lowStockCount.toString()} tone={data.lowStockCount ? 'alert' : 'default'} detail="Articles sous le seuil" /> : null}

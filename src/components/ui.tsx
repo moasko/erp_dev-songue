@@ -174,6 +174,17 @@ export function Field({ label, hint, children, className = '' }: {
 
 // Champ montant : affiche les milliers separes ("150 000") pendant la saisie,
 // avec la devise a droite, et transmet la valeur brute ("150000") au formulaire
+// Prévient, sans bloquer, qu'une sortie dépasse l'argent enregistré sur le compte.
+export function OverdraftHint({ balance, amount, className = '' }: { balance: number | undefined; amount: number; className?: string }) {
+  const { formatMoney } = useMoney()
+  if (balance === undefined || !amount || amount <= balance) return null
+  return (
+    <p role="status" className={`rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 ${className}`}>
+      Ce compte affiche {formatMoney(balance)} : il passera à {formatMoney(balance - amount)}. Vérifie le compte choisi, ou enregistre d’abord l’argent reçu.
+    </p>
+  )
+}
+
 // via un champ cache du meme nom. Utilisable aussi en mode controle.
 export function MoneyInput({ name, defaultValue, value, onChange, required, autoFocus, placeholder, className = '', ...aria }: {
   name?: string

@@ -7,7 +7,7 @@ import { ArrowDownRight, ArrowLeftRight, ArrowUpRight, Download, Lock, Pencil, P
 import * as React from 'react'
 import { useCan, useMoney } from '~/context/CompanyContext'
 import { PeriodFilter } from '~/components/PeriodFilter'
-import { EmptyState, Field, FormActions, Modal, PageHeader, StatCard, buttonClass, formatDate, inputClass, toDateInput, useAction, useFeedback, MoneyInput } from '~/components/ui'
+import { EmptyState, Field, FormActions, Modal, PageHeader, StatCard, buttonClass, formatDate, inputClass, toDateInput, useAction, useFeedback, MoneyInput, OverdraftHint } from '~/components/ui'
 import { downloadCsv } from '~/utils/csvExport'
 import { useUrlIntent } from '~/utils/hooks'
 import type { getFinanceData } from '~/server/queries/finance'
@@ -17,7 +17,7 @@ export type FinanceTransaction = FinanceData['transactions'][number]
 export type FinanceAccount = FinanceData['accounts'][number]
 
 export const incomeCategories = ['Ventes', 'Prestations', 'Apport', 'Remboursement', 'Autre recette']
-export const expenseCategories = ['Achat stock', 'Loyer', 'Salaires', 'Transport', 'Électricité & eau', 'Internet & téléphone', 'Marketing', 'Impôts & taxes', 'Charges', 'Autre dépense']
+export const expenseCategories = ['Achat stock', 'Loyer', 'Salaires', 'Transport', 'Électricité & eau', 'Internet & téléphone', 'Marketing', 'Impôts & taxes', 'Charges', 'Écart de caisse', 'Autre dépense']
 
 const inflowTypes = new Set(['Income', 'TransferIn', 'Opening'])
 
@@ -205,6 +205,11 @@ export function TransactionFormModal({ type, accounts, transaction, onClose }: {
   const activeAccounts = accounts.filter((account) => account.status === 'Active' || account.id === transaction?.accountId)
   const categories = type === 'Income' ? incomeCategories : expenseCategories
   const listId = React.useId()
+  const [amount, setAmount] = React.useState(String(transaction?.amount ?? ''))
+  const [accountId, setAccountId] = React.useState(transaction?.accountId ?? activeAccounts[0]?.id ?? '')
+  // En modification, l'ancien montant est d'abord rendu au compte.
+  const account = accounts.find((entry) => entry.id === accountId)
+  const available = account && account.balance + (transaction?.accountId === accountId ? transaction.amount : 0)
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -239,7 +244,7 @@ export function TransactionFormModal({ type, accounts, transaction, onClose }: {
           <input name="description" required autoFocus defaultValue={transaction?.description ?? ''} placeholder={type === 'Income' ? 'Ex. : apport du gérant' : 'Ex. : loyer d’octobre'} className={inputClass} />
         </Field>
         <Field label="Montant">
-          <MoneyInput name="amount" required defaultValue={transaction?.amount ?? null} />
+          <MoneyInput name="amount" required defaultValue={transaction?.amount ?? null} onChange={setAmount} />
         </Field>
         <Field label="Date">
           <input name="date" type="date" defaultValue={toDateInput(transaction?.date ?? new Date())} className={inputClass} />
@@ -249,11 +254,12 @@ export function TransactionFormModal({ type, accounts, transaction, onClose }: {
           <datalist id={listId}>{categories.map((category) => <option key={category} value={category} />)}</datalist>
         </Field>
         <Field label={type === 'Income' ? 'Encaissé sur' : 'Payé depuis'}>
-          <select name="accountId" defaultValue={transaction?.accountId ?? activeAccounts[0]?.id ?? ''} className={inputClass}>
+          <select name="accountId" value={accountId} onChange={(event) => setAccountId(event.target.value)} className={inputClass}>
             {activeAccounts.length ? null : <option value="">Caisse boutique (créée automatiquement)</option>}
             {activeAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
           </select>
         </Field>
+        {type === 'Expense' ? <OverdraftHint balance={available} amount={Number(amount) || 0} className="sm:col-span-2" /> : null}
         <Field label="Référence (optionnel)" hint="N° de reçu, de facture fournisseur…" className="sm:col-span-2">
           <input name="reference" defaultValue={transaction?.reference ?? ''} className={inputClass} />
         </Field>

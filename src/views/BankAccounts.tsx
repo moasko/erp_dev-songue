@@ -1,12 +1,13 @@
 'use client'
 
-import { ArrowLeftRight, Banknote, CreditCard, Landmark, Pencil, PiggyBank, Plus, Smartphone, Trash2, Wallet } from 'lucide-react'
+import { ArrowLeftRight, Banknote, CreditCard, Landmark, Pencil, PiggyBank, Plus, Scale, Smartphone, Trash2, Wallet } from 'lucide-react'
 import * as React from 'react'
-import { Can, useMoney } from '~/context/CompanyContext'
+import { Can, useCan, useMoney } from '~/context/CompanyContext'
 import { accountTypeLabels, type FinanceAccount } from '~/components/finance'
 import { Badge, EmptyState, Field, FormActions, Modal, PageHeader, StatCard, buttonClass, inputClass, toDateInput, useAction, useFeedback, MoneyInput } from '~/components/ui'
 import { useRouter } from 'next/navigation'
-import { createBankAccount, deleteBankAccount, transferBetweenAccounts, updateBankAccount } from '~/server/actions/finance'
+import { useUrlIntent } from '~/utils/hooks'
+import { adjustBankAccount, createBankAccount, deleteBankAccount, transferBetweenAccounts, updateBankAccount } from '~/server/actions/finance'
 import { unwrap } from '~/utils/action'
 import type { getFinanceData } from '~/server/queries/finance'
 
@@ -28,6 +29,9 @@ export function BankAccountsView({ data }: { data: Data }) {
   const { run, pending } = useAction()
   const [editing, setEditing] = React.useState<FinanceAccount | 'new' | null>(null)
   const [transferring, setTransferring] = React.useState(false)
+  const [adjusting, setAdjusting] = React.useState<FinanceAccount | null>(null)
+  const canManage = useCan()('finance.manage')
+  useUrlIntent({ onId: (id) => { if (canManage) setAdjusting(accounts.find((account) => account.id === id && account.status !== 'Archived') ?? null) } })
 
   const active = accounts.filter((account) => account.status !== 'Archived')
   const archived = accounts.filter((account) => account.status === 'Archived')
@@ -89,11 +93,14 @@ export function BankAccountsView({ data }: { data: Data }) {
                 <h2 className="font-semibold text-slate-950">{account.name}</h2>
                 <p className="mt-0.5 text-xs text-slate-500">{accountTypeLabels[account.type] ?? account.type}{account.accountNumber ? ` · ${account.accountNumber}` : ''}</p>
                 <p className={`mt-4 text-2xl font-semibold ${account.balance < 0 ? 'text-rose-600' : 'text-slate-950'}`}>{formatMoney(account.balance)}</p>
+                <p className="mt-1 text-xs text-slate-500">Entré {formatMoney(account.moneyIn)} · Sorti {formatMoney(account.moneyOut)}</p>
+                {account.balance < 0 ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-600">Il est sorti plus d’argent qu’il n’en est entré dans l’application. Indique ce que ce compte contient vraiment.</p> : null}
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
                   <Can do="finance.manage"><button type="button" onClick={() => setEditing(account)} className={buttonClass.icon} aria-label={`Modifier ${account.name}`}><Pencil className="size-3.5" /></button></Can>
                   <Can do="finance.manage"><button type="button" onClick={() => void toggleArchive(account)} disabled={pending} className="rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50">
                     {isArchived ? 'Réactiver' : 'Archiver'}
                   </button></Can>
+                  {!isArchived ? <Can do="finance.manage"><button type="button" onClick={() => setAdjusting(account)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Scale className="size-3.5" />Corriger le solde</button></Can> : null}
                   {!account.used ? (
                     <Can do="finance.manage"><button type="button" onClick={() => void remove(account)} disabled={pending} className={buttonClass.iconDanger} aria-label={`Supprimer ${account.name}`}><Trash2 className="size-3.5" /></button></Can>
                   ) : null}
@@ -114,6 +121,7 @@ export function BankAccountsView({ data }: { data: Data }) {
       )}
 
       {editing ? <AccountModal account={editing === 'new' ? null : editing} onClose={() => setEditing(null)} /> : null}
+      {adjusting ? <AdjustModal account={adjusting} onClose={() => setAdjusting(null)} /> : null}
       {transferring ? <TransferModal accounts={active} onClose={() => setTransferring(false)} /> : null}
     </main>
   )
@@ -156,6 +164,46 @@ function AccountModal({ account, onClose }: { account: FinanceAccount | null; on
           <Field label="Solde de départ" hint="L'argent déjà présent sur ce compte aujourd'hui."><MoneyInput name="openingBalance" defaultValue={0} /></Field>
         )}
         <FormActions onCancel={onClose} pending={pending} submitLabel={account ? 'Enregistrer' : 'Créer le compte'} />
+      </form>
+    </Modal>
+  )
+}
+
+function AdjustModal({ account, onClose }: { account: FinanceAccount; onClose: () => void }) {
+  const router = useRouter()
+  const { formatMoney } = useMoney()
+  const { run, pending } = useAction()
+  const [actual, setActual] = React.useState('')
+  const difference = actual === '' ? 0 : Number(actual) - account.balance
+  const reasons = difference < 0
+    ? [['Écart de caisse', 'Argent manquant'], ['Autre dépense', 'Dépense oubliée']]
+    : [['Apport', 'Apport, ou argent déjà là'], ['Ventes', 'Ventes non enregistrées'], ['Autre recette', 'Autre argent reçu']]
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const result = await run(() => unwrap(adjustBankAccount({
+      accountId: account.id,
+      expectedBalance: account.balance,
+      actualBalance: Number(actual),
+      category: String(form.get('category')) as 'Apport',
+      date: String(form.get('date') || '') || undefined,
+    })), 'Solde corrigé.')
+    if (!result) return
+    onClose()
+    router.refresh()
+  }
+
+  return (
+    <Modal title="Corriger le solde" description={`${account.name} affiche ${formatMoney(account.balance)}.`} onClose={onClose} size="sm">
+      <form onSubmit={submit} className="grid gap-4">
+        <Field label="Argent réellement présent aujourd’hui" hint="Compte la caisse, ou regarde le solde de ton application mobile money ou bancaire."><MoneyInput value={actual} onChange={setActual} required autoFocus /></Field>
+        <Field label="D’où vient la différence ?" hint="Un apport n’est pas compté comme un bénéfice.">
+          <select key={String(difference < 0)} name="category" className={inputClass}>{reasons.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        </Field>
+        <Field label="Date"><input name="date" type="date" defaultValue={toDateInput(new Date())} className={inputClass} /></Field>
+        {difference ? <p role="status" className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{difference > 0 ? 'Une recette' : 'Une dépense'} de <strong className="font-semibold text-slate-950">{formatMoney(Math.abs(difference))}</strong> sera ajoutée. Tu pourras la modifier ou la supprimer.</p> : null}
+        <FormActions onCancel={onClose} pending={pending} submitLabel="Corriger" />
       </form>
     </Modal>
   )

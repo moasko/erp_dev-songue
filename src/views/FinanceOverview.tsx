@@ -37,7 +37,7 @@ export function FinanceOverviewView({ data }: { data: Data }) {
 
       <div className="stat-grid">
         <StatCard title="Solde disponible" value={formatMoney(totalBalance)} icon={Banknote} detail={`${accounts.length} compte${accounts.length > 1 ? 's' : ''} actif${accounts.length > 1 ? 's' : ''}`} />
-        <StatCard title="Recettes" value={formatMoney(totalIncome)} icon={ArrowUpRight} tone="success" detail={refunds ? `${formatMoney(refunds)} remboursés déduits` : 'Sur la période'} />
+        <StatCard title="Recettes" value={formatMoney(totalIncome)} icon={ArrowUpRight} tone="success" detail={refunds ? `${formatMoney(refunds)} remboursés déduits` : data.totals.capital ? `Hors apports : ${formatMoney(data.totals.capital)}` : 'Sur la période'} />
         <StatCard title="Dépenses" value={formatMoney(totalExpense)} icon={ArrowDownRight} tone={totalExpense > totalIncome ? 'alert' : 'default'} detail="Sur la période" />
         <StatCard title="Résultat" value={formatSignedMoney(Math.abs(profit), profit >= 0 ? '+' : '-')} icon={Activity} tone={profit < 0 ? 'alert' : 'success'} detail="Recettes − dépenses" />
       </div>
