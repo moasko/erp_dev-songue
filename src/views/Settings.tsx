@@ -1,6 +1,6 @@
 'use client'
 
-import { Copy, KeyRound, Monitor, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
+import { Copy, Download, KeyRound, Monitor, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import * as React from 'react'
 import { ImageUploadField } from '~/components/ImageUploadField'
@@ -171,6 +171,7 @@ function CompanyTab({ admin }: { admin: Admin }) {
   const { run, pending } = useAction()
   const { company } = admin
   return (
+    <>
     <Section title="Entreprise" text="Ces informations figurent sur tes devis, factures et tickets.">
       <form className="grid gap-4 sm:grid-cols-2" onSubmit={async (event) => {
         const text = reader(event)
@@ -194,6 +195,14 @@ function CompanyTab({ admin }: { admin: Admin }) {
         <div className="sm:col-span-2"><button type="submit" disabled={pending} className={buttonClass.primary}>Enregistrer</button></div>
       </form>
     </Section>
+    {admin.isOwner ? (
+      <Section
+        title="Copie de tes données"
+        text="Clients, ventes, achats, stock, argent et équipe dans un seul fichier, sans mot de passe. Garde-le en lieu sûr : il contient des informations privées. Il ne remplace pas la sauvegarde de la base."
+        action={<a href="/api/export" download className={buttonClass.secondary}><Download className="size-4" />Télécharger</a>}
+      />
+    ) : null}
+    </>
   )
 }
 

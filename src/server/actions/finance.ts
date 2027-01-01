@@ -84,6 +84,40 @@ export const updateBankAccount = action(bankAccountInput.extend({ accountId: id,
     return account
   })
 
+// Aligne le solde sur l'argent réellement présent, en enregistrant l'écart
+// comme une opération ordinaire : elle se voit, se modifie et se supprime.
+export const adjustBankAccount = action(z.object({
+    accountId: id,
+    expectedBalance: z.number().int(),
+    actualBalance: amount,
+    category: z.enum(['Apport', 'Ventes', 'Autre recette', 'Écart de caisse', 'Autre dépense']),
+    date: z.string().optional(),
+  }), async (data) => {
+    const access = await requireAccess('finance.manage')
+    const { company } = access
+    const account = await findActiveAccount(company.id, data.accountId)
+    const actual = Math.round(data.actualBalance)
+    const difference = actual - data.expectedBalance
+    if (!difference) throw new UserError('Le solde est déjà juste : rien à corriger.')
+    const type = difference > 0 ? 'Income' : 'Expense'
+    if (['Apport', 'Ventes', 'Autre recette'].includes(data.category) !== (type === 'Income')) throw new UserError('Cette raison ne correspond pas au sens de la correction.')
+
+    return prisma.$transaction(async (tx) => {
+      // Le solde doit être celui que l'utilisateur avait sous les yeux.
+      const updated = await tx.bankAccount.updateMany({ where: { id: account.id, companyId: company.id, balance: data.expectedBalance }, data: { balance: actual } })
+      if (!updated.count) throw new UserError('Le solde vient de changer. Recharge la page puis recommence.')
+      const transaction = await tx.transaction.create({
+        data: {
+          companyId: company.id, accountId: account.id, date: data.date ? parseDate(data.date) : new Date(),
+          description: `${data.category === 'Apport' ? 'Apport' : 'Correction du solde'} - ${account.name}`,
+          amount: Math.abs(difference), type, category: data.category, status: 'Completed',
+        },
+      })
+      await audit(tx, access, 'bank_account.adjusted', 'BankAccount', account.id, { name: account.name, previous: data.expectedBalance, actual, category: data.category })
+      return transaction
+    })
+  })
+
 export const deleteBankAccount = action(z.object({ accountId: id }), async (data) => {
     const access = await requireAccess('finance.manage')
     const { company } = access

@@ -4,7 +4,7 @@ import { Download, Pencil, Plus, Trash2, Truck, Wallet, X, XCircle } from 'lucid
 import { useRouter } from 'next/navigation'
 import * as React from 'react'
 import { DocumentRow, ListToolbar, PaymentList, PaymentModal, startOfToday } from '~/components/documents'
-import { Badge, EmptyState, Field, FormActions, Modal, MoneyInput, PageHeader, StatCard, buttonClass, formatDate, inputClass, toDateInput, useAction, useFeedback } from '~/components/ui'
+import { Badge, EmptyState, Field, FormActions, Modal, MoneyInput, OverdraftHint, PageHeader, StatCard, buttonClass, formatDate, inputClass, toDateInput, useAction, useFeedback } from '~/components/ui'
 import { Can, useCan, useMoney, useVat } from '~/context/CompanyContext'
 import { cancelPurchaseInvoice, cancelPurchaseInvoicePayment, createPurchaseInvoice, deletePurchaseInvoice, recordPurchaseInvoicePayment, updatePurchaseInvoice } from '~/server/actions/purchases'
 import type { getPurchasesData } from '~/server/queries/purchases'
@@ -118,6 +118,7 @@ function PurchaseForm({ invoice, items, data, onClose }: { invoice: Purchase | n
   const [amount, setAmount] = React.useState(invoice ? String(invoice.totalCents) : '')
   const [tax, setTax] = React.useState(String(invoice?.taxCents ?? 0))
   const [paid, setPaid] = React.useState(false)
+  const [accountId, setAccountId] = React.useState(data.accounts[0]?.id ?? '')
   const locked = Boolean(invoice?.lines.length)
   const linesTotal = lines.reduce((sum, line) => sum + (Number(line.quantity) || 0) * (Number(line.unitCost) || 0), 0)
   const suppliers = [...new Set(lines.map((line) => products.get(line.itemId)?.supplier).filter(Boolean))]
@@ -173,8 +174,9 @@ function PurchaseForm({ invoice, items, data, onClose }: { invoice: Purchase | n
         <Field label="N° de la facture fournisseur"><input name="reference" defaultValue={invoice?.reference ?? ''} placeholder="Automatique si vide" className={inputClass} /></Field>
         <Field label="Date"><input name="issueDate" type="date" defaultValue={toDateInput(invoice?.issueDate ?? new Date())} className={inputClass} /></Field>
         {invoice ? null : <Field label="Paiement"><select value={paid ? 'paid' : 'later'} onChange={(event) => setPaid(event.target.value === 'paid')} className={inputClass}><option value="later">À payer plus tard</option><option value="paid">Déjà payé en totalité</option></select></Field>}
-        {paid ? <Field label="Payé depuis"><select name="accountId" className={inputClass}>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></Field>
+        {paid ? <Field label="Payé depuis"><select name="accountId" value={accountId} onChange={(event) => setAccountId(event.target.value)} className={inputClass}>{data.accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></Field>
           : <Field label="À payer avant le"><input name="dueDate" type="date" defaultValue={toDateInput(invoice?.dueDate)} className={inputClass} /></Field>}
+        {paid ? <OverdraftHint balance={data.accounts.find((account) => account.id === accountId)?.balance} amount={lines.length ? linesTotal + (Number(tax) || 0) : Number(amount) || 0} className="sm:col-span-2" /> : null}
         <Field label="Note (facultatif)" className="sm:col-span-2"><input name="notes" defaultValue={invoice?.notes ?? ''} className={inputClass} /></Field>
         <div className="sm:col-span-2"><FormActions onCancel={onClose} pending={pending} submitLabel={invoice ? 'Enregistrer' : 'Enregistrer l’achat'} /></div>
       </form>

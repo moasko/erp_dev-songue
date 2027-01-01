@@ -33,7 +33,7 @@ export async function getPurchasesData() {
   const { company } = await requireAccess('finance.read')
   const [vendors, accounts, invoices, products] = await Promise.all([
     prisma.vendor.findMany({ where: { companyId: company.id }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
-    prisma.bankAccount.findMany({ where: { companyId: company.id, status: 'Active' }, select: { id: true, name: true, type: true }, orderBy: { name: 'asc' } }),
+    prisma.bankAccount.findMany({ where: { companyId: company.id, status: 'Active' }, select: { id: true, name: true, type: true, balance: true }, orderBy: { name: 'asc' } }),
     prisma.purchaseInvoice.findMany({
       where: { companyId: company.id },
       include: {

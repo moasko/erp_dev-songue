@@ -4,10 +4,15 @@ import { createInvitation, createPasswordResetLink, updateCompanyProfile, update
 import { adjustStock, createCatalogItem } from '~/server/actions/catalog'
 import { cancelPayroll, createEmployee, createLeaveRequest, decideLeaveRequest, payEmployee, saveAttendance } from '~/server/actions/hr'
 import { cancelSalesInvoice, cancelSalesInvoicePayment, createInvoiceFromQuote, createSalesInvoice, issueSalesInvoice, recordSalesInvoicePayment } from '~/server/actions/invoices'
+import { adjustBankAccount, createBankAccount, createFinanceTransaction, deleteFinanceTransaction } from '~/server/actions/finance'
 import { closePosSession, createPosSale, openPosSession, refundPosTicket } from '~/server/actions/pos'
 import { cancelPurchaseInvoice, createPurchaseInvoice, recordPurchaseInvoicePayment } from '~/server/actions/purchases'
 import { createQuote, updateQuoteStatus } from '~/server/actions/quotes'
 import { prisma } from '~/server/db'
+import { requireAccess } from '~/server/access'
+import { exportCompany } from '~/server/export'
+import { getDashboardData } from '~/server/queries/dashboard'
+import { getFinanceData } from '~/server/queries/finance'
 import { getFiscalReport } from '~/server/queries/fiscal'
 import { getReportsData } from '~/server/queries/reports'
 import { getLeaves, getPayroll } from '~/server/queries/hr'
@@ -283,5 +288,39 @@ describe('accès', () => {
     await ok(updateModule({ moduleKey: 'pos', enabled: true }))
     await ok(logout())
     await expect(getAdministration()).rejects.toThrow()
+  })
+})
+
+describe('soldes', () => {
+  it('signale un solde négatif et le corrige sans gonfler le résultat', async () => {
+    await ok(login(owner))
+    const account = await ok(createBankAccount({ name: 'Caisse test', type: 'Cash', openingBalance: 0 })) as { id: string }
+    await ok(createFinanceTransaction({ accountId: account.id, description: 'Achat payé', amount: 3173646, type: 'Expense', category: 'Achat stock' }))
+    expect((await getDashboardData()).todo[0]).toMatchObject({ kind: 'negative_account', amount: -3173646 })
+
+    const month = readPeriod({})
+    const before = (await getFinanceData(month)).totals
+    const fix = { accountId: account.id, expectedBalance: -3173646, actualBalance: 50000 }
+    expect(await refused(adjustBankAccount({ ...fix, category: 'Écart de caisse' }))).toMatch(/sens/)
+    expect(await refused(adjustBankAccount({ ...fix, expectedBalance: 0, category: 'Apport' }))).toMatch(/vient de changer/)
+    const entry = await ok(adjustBankAccount({ ...fix, category: 'Apport' })) as { id: string }
+    const after = await getFinanceData(month)
+    expect(after.accounts.find((row) => row.id === account.id)).toMatchObject({ balance: 50000, moneyIn: 3223646, moneyOut: 3173646 })
+    expect(after.totals).toMatchObject({ income: before.income, expense: before.expense, capital: before.capital + 3223646 })
+    expect((await getDashboardData()).todo.some((row) => row.kind === 'negative_account')).toBe(false)
+    expect(await refused(adjustBankAccount({ ...fix, expectedBalance: 50000, category: 'Apport' }))).toMatch(/déjà juste/)
+
+    await ok(adjustBankAccount({ ...fix, expectedBalance: 50000, actualBalance: 48000, category: 'Écart de caisse' }))
+    await balancesMatchLedger()
+    await ok(deleteFinanceTransaction({ transactionId: entry.id }))
+    await balancesMatchLedger()
+  })
+
+  it('exporte les données du propriétaire, sans secret', async () => {
+    const access = await requireAccess()
+    const text = JSON.stringify(await exportCompany(access))
+    expect(text).toContain('Caisse test')
+    expect(text).not.toMatch(/passwordHash|tokenHash|totpSecret/)
+    await expect(exportCompany({ ...access, user: { ...access.user, isOwner: false } })).rejects.toThrow()
   })
 })

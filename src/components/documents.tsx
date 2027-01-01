@@ -5,7 +5,7 @@ import * as React from 'react'
 import { useMoney, useVat } from '~/context/CompanyContext'
 import type { DocumentSettings } from '~/server/queries/sales'
 import { computeDocumentTotals } from '~/utils/documents'
-import { Badge, EmptyState, Field, FormActions, Modal, MoneyInput, buttonClass, formatDate, inputClass, toDateInput, useAction } from './ui'
+import { Badge, EmptyState, Field, FormActions, Modal, MoneyInput, OverdraftHint, buttonClass, formatDate, inputClass, toDateInput, useAction } from './ui'
 
 // Briques communes aux devis, aux factures et aux achats.
 
@@ -274,7 +274,8 @@ export function PaymentModal({ title, description, due, accounts, submitLabel, o
   title: string
   description: string
   due: number
-  accounts: Array<{ id: string; name: string; type: string }>
+  // balance : fourni pour une sortie d'argent, afin de prévenir d'un découvert.
+  accounts: Array<{ id: string; name: string; type: string; balance?: number }>
   submitLabel: string
   onClose: () => void
   onSubmit: (payment: PaymentInput) => Promise<unknown>
@@ -283,6 +284,7 @@ export function PaymentModal({ title, description, due, accounts, submitLabel, o
   const accountFor = (method: string) => accounts.find((account) => methodAccountTypes[method].includes(account.type))?.id ?? accounts[0]?.id ?? ''
   const [method, setMethod] = React.useState('Cash')
   const [accountId, setAccountId] = React.useState(() => accountFor('Cash'))
+  const [amount, setAmount] = React.useState(String(due))
   if (!accounts.length) return <Modal title={title} onClose={onClose} size="sm"><EmptyState icon={Wallet} title="Aucun compte actif" text="Crée d’abord une caisse ou un compte dans Trésorerie > Comptes." /></Modal>
   return (
     <Modal title={title} description={description} onClose={onClose} size="sm">
@@ -292,13 +294,14 @@ export function PaymentModal({ title, description, due, accounts, submitLabel, o
         const saved = await run(() => onSubmit({ accountId, amount: Number(form.get('amount')), method: method as 'Cash', date: String(form.get('date') || '') || undefined, reference: String(form.get('reference') ?? '') }), 'Paiement enregistré.')
         if (saved) onClose()
       }} className="grid gap-3">
-        <Field label="Montant"><MoneyInput name="amount" defaultValue={due} required autoFocus /></Field>
+        <Field label="Montant"><MoneyInput name="amount" defaultValue={due} onChange={setAmount} required autoFocus /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Moyen de paiement"><select value={method} onChange={(event) => { setMethod(event.target.value); setAccountId(accountFor(event.target.value)) }} className={inputClass}>{Object.entries(methodLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>
           <Field label="Compte"><select value={accountId} onChange={(event) => setAccountId(event.target.value)} required className={inputClass}>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></Field>
           <Field label="Date"><input name="date" type="date" defaultValue={toDateInput(new Date())} className={inputClass} /></Field>
           <Field label="N° de transaction"><input name="reference" placeholder="Facultatif" className={inputClass} /></Field>
         </div>
+        <OverdraftHint balance={accounts.find((account) => account.id === accountId)?.balance} amount={Number(amount) || 0} />
         <FormActions onCancel={onClose} pending={pending} submitLabel={submitLabel} />
       </form>
     </Modal>

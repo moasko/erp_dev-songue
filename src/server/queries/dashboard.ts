@@ -6,7 +6,7 @@ import type { Prisma } from '@prisma/client'
 
 export type DashboardTodo = {
   id: string
-  kind: 'overdue_invoice' | 'supplier_due' | 'low_stock' | 'stale_pos_session' | 'expiring_quote' | 'draft_invoices'
+  kind: 'negative_account' | 'overdue_invoice' | 'supplier_due' | 'low_stock' | 'stale_pos_session' | 'expiring_quote' | 'draft_invoices'
   title: string
   detail: string
   amount?: number
@@ -54,7 +54,7 @@ export async function getDashboardData() {
       lowStock, lowStockCount, staleSession, expiringQuotes,
       setup, flows, topProducts,
     ] = await Promise.all([
-      canFinance ? prisma.bankAccount.findMany({ where: { companyId: company.id, status: 'Active' }, select: { balance: true } }) : none,
+      canFinance ? prisma.bankAccount.findMany({ where: { companyId: company.id, status: 'Active' }, select: { id: true, name: true, balance: true }, orderBy: { balance: 'asc' } }) : none,
       canFinance ? prisma.transaction.groupBy({ by: ['type'], where: { companyId: company.id, ...activity, date: { gte: monthStart } }, _sum: { amount: true } }) : none,
       canPos ? prisma.posTicket.aggregate({ where: { companyId: company.id, status: 'Completed', createdAt: { gte: today } }, _sum: { totalCents: true }, _count: { _all: true } }) : none,
       canInvoices ? prisma.salesInvoice.findMany({
@@ -98,6 +98,14 @@ export async function getDashboardData() {
 
     const flowSum = (type: string) => monthFlows?.find((row) => row.type === type)?._sum.amount ?? 0
     const todo: DashboardTodo[] = []
+    for (const account of (accounts ?? []).filter((entry) => entry.balance < 0)) {
+      todo.push({
+        id: `acc-${account.id}`, kind: 'negative_account', tone: 'red', to: `/finance/bank-accounts?id=${account.id}`,
+        title: `${account.name} : solde négatif`,
+        detail: 'Plus de sorties que d’entrées enregistrées. À corriger.',
+        amount: account.balance,
+      })
+    }
     for (const invoice of overdueInvoices ?? []) {
       const days = Math.max(1, Math.round((today.getTime() - new Date(invoice.dueDate!).getTime()) / 86_400_000))
       todo.push({
